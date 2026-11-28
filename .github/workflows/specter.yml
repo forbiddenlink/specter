@@ -9,6 +9,9 @@ concurrency:
   group: specter-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   analyze:
     name: Analyze PR
