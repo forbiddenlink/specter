@@ -42,10 +42,10 @@
   },
   "devDependencies": {
     "@types/node": "26.6.6",
-    "@types/vscode": "1.144.0",
-    "@typescript-eslint/eslint-plugin": "8.72.1",
-    "@typescript-eslint/parser": "8.72.1",
-    "eslint": "10.13.0",
+    "@types/vscode": "1.146.0",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "eslint": "10.15.0",
     "typescript": "7.0.2"
   }
 }
