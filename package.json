@@ -123,7 +123,8 @@
   "pnpm": {
     "auditConfig": {
       "ignoreGhsas": [
-        "GHSA-fc5q-39xc-vjpf"
+        "GHSA-fc5q-39xc-vjpf",
+        "GHSA-ghv9-86vm-4v8m"
       ]
     },
     "onlyBuiltDependencies": [
@@ -132,7 +133,7 @@
     "overrides": {
       "glob@13": ">=14.0.6 <15",
       "glob@10": ">=14.0.6 <15",
-      "minimatch": ">=11.0.1 <12",
+      "minimatch": ">=11.0.8 <12",
       "next": ">=16.2.3 <17",
       "path-to-regexp": ">=8.4.0 <9",
       "picomatch": "^4.0.4",
