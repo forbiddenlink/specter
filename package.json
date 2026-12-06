@@ -123,8 +123,7 @@
   "pnpm": {
     "auditConfig": {
       "ignoreGhsas": [
-        "GHSA-fc5q-39xc-vjpf",
-        "GHSA-ghv9-86vm-4v8m"
+        "GHSA-fc5q-39xc-vjpf"
       ]
     },
     "onlyBuiltDependencies": [
@@ -172,7 +171,7 @@
       "undici@8": ">=8.12.2 <9",
       "source-map-js": ">=1.2.2 <2",
       "body-parser": ">=2.4.0 <3",
-      "cross-spawn": ">=7.1.0 <8.0.0"
+      "cross-spawn": ">=7.1.1 <8.0.0"
     }
   },
   "packageManager": "pnpm@10.34.9"
