@@ -119,6 +119,7 @@ guide, and `plugin/` for the plugin manifest and MCP tool implementations.
 | Command | What it tells you |
 |---------|-------------------|
 | `health` | Overall codebase health (0-100) with complexity distribution |
+| `badge` | Write a health badge SVG (and optional shields.io endpoint JSON) for your README |
 | `scan` | Build the knowledge graph (run this first!) |
 | `doctor` | Environmental diagnostics |
 | `status` | Graph freshness and stats |
@@ -259,6 +260,50 @@ specter cycles --exit-code
 
 # Check PR impact
 specter predict --branch feature/my-change
+```
+
+### Health badge
+
+`specter badge` writes a small SVG with your health score, using the same score as `specter health`.
+Colours: green at 80 and above, yellow at 60 and above, orange at 40 and above, red below 40.
+
+```bash
+specter badge                                  # writes specter-health.svg
+specter badge --out docs/health.svg            # custom path
+specter badge --endpoint specter-health.json   # also write shields.io endpoint JSON
+```
+
+It prints a markdown snippet that links the badge to the specter npm page:
+
+```markdown
+[![specter health](specter-health.svg)](https://www.npmjs.com/package/@purplegumdropz/specter)
+```
+
+The endpoint file has `schemaVersion`, `label`, `message` and `color`, so you can also serve it
+through `https://img.shields.io/endpoint?url=<raw url of the json>`.
+
+To refresh the badge on every push, add a workflow like this to your own repo:
+
+```yaml
+name: Specter badge
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  badge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: npx @purplegumdropz/specter badge --out specter-health.svg
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add specter-health.svg
+          git diff --staged --quiet || (git commit -m "chore: update specter health badge" && git push)
 ```
 
 ### GitHub Actions

@@ -5,6 +5,7 @@
 
 import type { Command } from 'commander'
 import { register as registerAfter } from './after.js'
+import { register as registerBadge } from './badge.js'
 import { register as registerBefore } from './before.js'
 import { register as registerBusFactor } from './bus-factor.js'
 import { register as registerCost } from './cost.js'
@@ -28,6 +29,7 @@ export function registerAnalysisCommands(program: Command): void {
   registerBefore(program)
   registerAfter(program)
   registerHealth(program)
+  registerBadge(program)
   registerHotspots(program)
   registerCoupling(program)
   registerCycles(program)

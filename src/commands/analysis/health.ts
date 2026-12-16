@@ -8,6 +8,7 @@ import type { Command } from 'commander'
 import gradient from 'gradient-string'
 import { generateComplexityReport, getComplexityEmoji } from '../../analyzers/complexity.js'
 import { ensureGraph } from '../../auto-scan.js'
+import { healthScoreFromComplexity } from '../../badge.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { exportToPng, getRepoUrl, isPngExportAvailable } from '../../export-png.js'
 import { outputJson } from '../../json-output.js'
@@ -65,7 +66,7 @@ Examples:
 
       const startTime = Date.now()
       const report = generateComplexityReport(graph)
-      const healthScore = Math.max(0, 100 - report.averageComplexity * 5)
+      const healthScore = healthScoreFromComplexity(report.averageComplexity)
 
       // JSON output for CI/CD
       if (options.json) {
