@@ -5,7 +5,7 @@
   --bg-card: #1e1e32;
   --text-primary: #f0f0f0;
   --text-secondary: #a0a0b0;
-  --text-muted: #606070;
+  --text-muted: #8c8ca0;
   --accent: #8b5cf6;
   --accent-hover: #a78bfa;
   --success: #22c55e;
@@ -238,7 +238,7 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-.chart-header h3 {
+.chart-header h2 {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -341,7 +341,7 @@ body {
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
   background: rgba(139, 92, 246, 0.15);
-  color: var(--accent);
+  color: var(--accent-hover);
 }
 
 /* ===========================================
@@ -813,7 +813,7 @@ body {
 
 /* Error state */
 .error {
-  color: var(--danger);
+  color: #f87171;
   font-size: 0.875rem;
   text-align: center;
   padding: 2rem;
