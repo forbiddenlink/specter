@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.forbiddenlink/specter",
+  "title": "Specter",
+  "description": "Code knowledge graph from source and git history: impact, coupling, hotspots, change risk.",
+  "repository": {
+    "url": "https://github.com/forbiddenlink/specter",
+    "source": "github"
+  },
+  "version": "1.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@purplegumdropz/specter",
+      "version": "1.3.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}
