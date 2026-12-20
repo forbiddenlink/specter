@@ -78,8 +78,17 @@ export interface GraphMetadata {
   authorCount?: number
   /** Uncommitted/untracked files at scan time; rechecked next scan in case they were reverted */
   dirtyFiles?: string[]
-  /** Backtested co-change hit rate on this repo at the brief's thresholds */
-  coChangeAccuracy?: { precision: number; predictions: number }
+  /**
+   * Backtested co-change hit rate on this repo. When minShared/minConfidence are
+   * set, the scan calibrated them to this repo and the brief uses them; otherwise
+   * the numbers describe the brief's default thresholds.
+   */
+  coChangeAccuracy?: {
+    precision: number
+    predictions: number
+    minShared?: number
+    minConfidence?: number
+  }
 }
 
 /** A file that historically changes in the same commits as another file */
