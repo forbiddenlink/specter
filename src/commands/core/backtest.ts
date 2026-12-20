@@ -8,7 +8,11 @@ import type { Command } from 'commander'
 import { createGitClient, isGitRepository } from '../../analyzers/git.js'
 import { parseGitLog, readGitLog } from '../../analyzers/git-history.js'
 import { outputJson } from '../../json-output.js'
-import { runCoChangeBacktest } from '../../risk/backtest.js'
+import {
+  CALIBRATION_SETTINGS,
+  pickCalibratedSetting,
+  runCoChangeBacktest,
+} from '../../risk/backtest.js'
 import { DEFAULT_BRIEF_THRESHOLDS } from '../../risk/brief.js'
 
 export function register(program: Command): void {
@@ -29,7 +33,7 @@ edited. Only older history is used to predict which other files change with it.
   recall     share of real partners that were named
   coverage   share of edits where the brief named any partner at all
 
-The row marked * is what the Claude Code hook uses.`
+The row marked * is what the Claude Code hook uses: the widest-coverage row with\n20+ predictions at 40%+ precision and no lower precision than the 5 / 50%\ndefault. The default is used when no row qualifies.`
     )
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
@@ -45,10 +49,25 @@ The row marked * is what the Claude Code hook uses.`
         ...c,
         files: c.files.filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length)),
       }))
-      const rows = runCoChangeBacktest(commits, { evalCommits: Number(options.commits) })
+      const rows = runCoChangeBacktest(commits, {
+        evalCommits: Number(options.commits),
+        settings: CALIBRATION_SETTINGS,
+      })
+      const calibrated = pickCalibratedSetting(rows, {
+        baseline: {
+          minShared: DEFAULT_BRIEF_THRESHOLDS.minShared,
+          minConfidence: DEFAULT_BRIEF_THRESHOLDS.minConfidence,
+        },
+      })
 
       if (options.json) {
-        outputJson('backtest', { commitsRead: commits.length, rows })
+        outputJson('backtest', {
+          commitsRead: commits.length,
+          rows,
+          calibrated: calibrated
+            ? { minShared: calibrated.minShared, minConfidence: calibrated.minConfidence }
+            : null,
+        })
         return
       }
 
@@ -65,9 +84,10 @@ The row marked * is what the Claude Code hook uses.`
       console.log(chalk.dim('    shared  confidence  precision  recall  coverage'))
       const pct = (n: number) => `${Math.round(n * 100)}%`.padStart(9)
       for (const r of rows) {
-        const active =
-          r.minShared === DEFAULT_BRIEF_THRESHOLDS.minShared &&
-          r.minConfidence === DEFAULT_BRIEF_THRESHOLDS.minConfidence
+        const active = calibrated
+          ? r === calibrated
+          : r.minShared === DEFAULT_BRIEF_THRESHOLDS.minShared &&
+            r.minConfidence === DEFAULT_BRIEF_THRESHOLDS.minConfidence
         console.log(
           `  ${active ? '*' : ' '} ${String(`>=${r.minShared}`).padStart(5)}  ${String(`>=${pct(r.minConfidence).trim()}`).padStart(10)}  ${pct(r.precision)}  ${pct(r.recall).slice(3)}  ${pct(r.coverage)}`
         )

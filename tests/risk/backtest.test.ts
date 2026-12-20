@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { MinedCommit } from '../../src/analyzers/git-history.js'
-import { runCoChangeBacktest } from '../../src/risk/backtest.js'
+import {
+  type BacktestRow,
+  pickCalibratedSetting,
+  runCoChangeBacktest,
+} from '../../src/risk/backtest.js'
 
 const c = (i: number, files: string[]): MinedCommit => ({
   hash: `h${i}`,
@@ -70,5 +74,57 @@ describe('runCoChangeBacktest', () => {
       settings: [{ minShared: 1, minConfidence: 0 }],
     })
     expect(row?.predictions).toBe(0)
+  })
+})
+
+describe('pickCalibratedSetting', () => {
+  const row = (
+    minShared: number,
+    minConfidence: number,
+    precision: number,
+    coverage: number,
+    predictions = 50
+  ): BacktestRow => ({
+    minShared,
+    minConfidence,
+    precision,
+    coverage,
+    predictions,
+    queries: 100,
+    answered: Math.round(coverage * 100),
+    hits: Math.round(precision * predictions),
+    actual: 100,
+    recall: 0,
+  })
+
+  it('picks the widest-coverage setting that stays precise enough', () => {
+    const picked = pickCalibratedSetting([
+      row(5, 0.5, 0.6, 0.05),
+      row(3, 0.4, 0.45, 0.2),
+      row(3, 0.3, 0.3, 0.4),
+    ])
+    expect(picked).toMatchObject({ minShared: 3, minConfidence: 0.4 })
+  })
+
+  it('breaks coverage ties by precision', () => {
+    const picked = pickCalibratedSetting([row(3, 0.4, 0.42, 0.2), row(4, 0.4, 0.5, 0.2)])
+    expect(picked).toMatchObject({ minShared: 4 })
+  })
+
+  it('never trades away precision the baseline already has', () => {
+    const rows = [row(5, 0.5, 0.51, 0.15), row(4, 0.4, 0.43, 0.29)]
+    const baseline = { minShared: 5, minConfidence: 0.5 }
+    expect(pickCalibratedSetting(rows, { baseline })).toMatchObject({ minShared: 5 })
+    // A baseline with too few predictions sets no floor
+    const thin = [row(5, 0.5, 0.9, 0.01, 6), row(3, 0.4, 0.44, 0.05)]
+    expect(pickCalibratedSetting(thin, { baseline })).toMatchObject({ minShared: 3 })
+  })
+
+  it('ignores rows with too few predictions to trust', () => {
+    expect(pickCalibratedSetting([row(3, 0.3, 0.9, 0.5, 5)])).toBeUndefined()
+  })
+
+  it('returns undefined when no setting reaches the precision floor', () => {
+    expect(pickCalibratedSetting([row(3, 0.3, 0.2, 0.4), row(5, 0.5, 0.35, 0.1)])).toBeUndefined()
   })
 })

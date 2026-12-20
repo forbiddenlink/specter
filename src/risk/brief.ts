@@ -39,7 +39,13 @@ export interface FileBrief {
   owners: string[]
   scannedAt: string
   /** How often co-change predictions held on this repo's own history */
-  coChangeAccuracy?: { precision: number; predictions: number }
+  coChangeAccuracy?: {
+    precision: number
+    predictions: number
+    /** Thresholds the scan calibrated for this repo, when one qualified */
+    minShared?: number
+    minConfidence?: number
+  }
 }
 
 export interface BriefThresholds {
@@ -229,9 +235,13 @@ export function renderAgentBrief(
     accuracy !== undefined && accuracy.predictions >= thresholds.minBacktestPredictions
   const trusted = !measured || (accuracy?.precision ?? 0) >= thresholds.minCoChangePrecision
 
+  // A setting calibrated on this repo's history beats the generic default
+  const minShared = accuracy?.minShared ?? thresholds.minShared
+  const minConfidence = accuracy?.minConfidence ?? thresholds.minConfidence
+
   const partners = (trusted ? brief.coChange : [])
     .filter((p) => SAFE_PATH.test(p.file))
-    .filter((p) => p.shared >= thresholds.minShared && p.confidence >= thresholds.minConfidence)
+    .filter((p) => p.shared >= minShared && p.confidence >= minConfidence)
     // Partners with no import link are the ones an agent cannot discover by reading code
     .sort((a, b) => Number(a.linked) - Number(b.linked) || b.confidence - a.confidence)
     .slice(0, 3)

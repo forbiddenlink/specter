@@ -144,6 +144,24 @@ describe('renderAgentBrief', () => {
     expect(renderAgentBrief(buildFileBrief(graph, root, 'src/core.ts'))).toBeNull()
   })
 
+  it('uses thresholds calibrated on this repo in place of the defaults', () => {
+    const graph = graphOf([...fileNode('src/core.ts', 10), ...fileNode('src/schema.ts', 8)], [], {
+      'src/core.ts': [{ file: 'src/schema.ts', shared: 3, confidence: 0.4 }],
+    })
+    // Below the 5 / 50% defaults: silent without calibration
+    expect(renderAgentBrief(buildFileBrief(graph, root, 'src/core.ts'))).toBeNull()
+
+    graph.metadata.coChangeAccuracy = {
+      precision: 0.45,
+      predictions: 80,
+      minShared: 3,
+      minConfidence: 0.4,
+    }
+    const text = renderAgentBrief(buildFileBrief(graph, root, 'src/core.ts'))
+    expect(text).toContain('src/schema.ts (40% of its changes, 3 commits')
+    expect(text).toContain('held 45% of the time')
+  })
+
   it('ignores partners that no longer exist on disk', () => {
     const graph = graphOf([...fileNode('src/core.ts', 10)], [], {
       'src/core.ts': [{ file: 'src/deleted.ts', shared: 9, confidence: 0.9 }],

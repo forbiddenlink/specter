@@ -63,7 +63,14 @@ export const GraphMetadataSchema = z.object({
   headCommit: z.string().optional(),
   authorCount: z.number().optional(),
   dirtyFiles: z.array(z.string()).optional(),
-  coChangeAccuracy: z.object({ precision: z.number(), predictions: z.number() }).optional(),
+  coChangeAccuracy: z
+    .object({
+      precision: z.number(),
+      predictions: z.number(),
+      minShared: z.number().optional(),
+      minConfidence: z.number().optional(),
+    })
+    .optional(),
 })
 
 export const CoChangePartnerSchema = z.object({

@@ -8,7 +8,11 @@
 import path from 'node:path'
 import { type SimpleGit, simpleGit } from 'simple-git'
 import type { ChangeCoupling, ChangeCouplingResult, GitFileHistory } from '../graph/types.js'
-import { runCoChangeBacktest } from '../risk/backtest.js'
+import {
+  CALIBRATION_SETTINGS,
+  pickCalibratedSetting,
+  runCoChangeBacktest,
+} from '../risk/backtest.js'
 import { DEFAULT_BRIEF_THRESHOLDS } from '../risk/brief.js'
 import {
   type CoChangeOptions,
@@ -219,14 +223,21 @@ export async function analyzeGitHistory(
 
   const fileHistories = summarizeFileHistories(commits, filePaths)
   const coChange = computeCoChange(commits, filePaths, options.coChange)
-  const [measured] = runCoChangeBacktest(commits, {
-    settings: [
-      {
-        minShared: DEFAULT_BRIEF_THRESHOLDS.minShared,
-        minConfidence: DEFAULT_BRIEF_THRESHOLDS.minConfidence,
-      },
-    ],
+  const rows = runCoChangeBacktest(commits, { settings: CALIBRATION_SETTINGS })
+  const calibrated = pickCalibratedSetting(rows, {
+    baseline: {
+      minShared: DEFAULT_BRIEF_THRESHOLDS.minShared,
+      minConfidence: DEFAULT_BRIEF_THRESHOLDS.minConfidence,
+    },
   })
+  // No setting qualifies: record the default's track record so the brief can stay silent
+  const measured =
+    calibrated ??
+    rows.find(
+      (r) =>
+        r.minShared === DEFAULT_BRIEF_THRESHOLDS.minShared &&
+        r.minConfidence === DEFAULT_BRIEF_THRESHOLDS.minConfidence
+    )
   onProgress?.(filePaths.length, filePaths.length)
 
   return {
@@ -236,7 +247,13 @@ export async function analyzeGitHistory(
     headCommit,
     windowAuthors: countAuthors(commits),
     coChangeAccuracy: measured
-      ? { precision: measured.precision, predictions: measured.predictions }
+      ? {
+          precision: measured.precision,
+          predictions: measured.predictions,
+          ...(calibrated
+            ? { minShared: calibrated.minShared, minConfidence: calibrated.minConfidence }
+            : {}),
+        }
       : undefined,
     repoStats,
   }

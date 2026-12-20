@@ -53,6 +53,55 @@ export const DEFAULT_BACKTEST_SETTINGS: ThresholdSetting[] = [
   { minShared: 8, minConfidence: 0.6 },
 ]
 
+/**
+ * Settings a scan may choose from. The floor matches what computeCoChange stores
+ * (>= 3 shared commits, >= 30% confidence), so any chosen setting can be applied.
+ */
+export const CALIBRATION_SETTINGS: ThresholdSetting[] = [3, 4, 5, 8].flatMap((minShared) =>
+  [0.3, 0.4, 0.5, 0.6, 0.7].map((minConfidence) => ({ minShared, minConfidence }))
+)
+
+export interface CalibrationOptions {
+  /** Lowest acceptable precision for the chosen setting */
+  minPrecision?: number
+  /** Predictions a row needs before its precision is trusted */
+  minPredictions?: number
+  /**
+   * The setting used without calibration. When its own precision is trusted, it
+   * becomes the floor, so calibration can widen coverage but never lose precision.
+   */
+  baseline?: ThresholdSetting
+}
+
+/**
+ * Pick the setting that speaks most often while staying accurate: the highest
+ * coverage among rows at or above the precision floor, ties broken by precision.
+ * The floor is `minPrecision`, raised to the baseline's precision when the
+ * baseline has enough predictions. Returns undefined when no row qualifies.
+ *
+ * Repos differ: across five measured histories the same fixed setting ranged from
+ * 22% to 51% precision, while the best per-repo setting reached 40%+ in each repo
+ * that had enough multi-file history.
+ */
+export function pickCalibratedSetting(
+  rows: BacktestRow[],
+  options: CalibrationOptions = {}
+): BacktestRow | undefined {
+  const { minPrecision = 0.4, minPredictions = 20, baseline } = options
+  const base = baseline
+    ? rows.find(
+        (r) => r.minShared === baseline.minShared && r.minConfidence === baseline.minConfidence
+      )
+    : undefined
+  const floor =
+    base && base.predictions >= minPredictions
+      ? Math.max(minPrecision, base.precision)
+      : minPrecision
+  return rows
+    .filter((r) => r.predictions >= minPredictions && r.precision >= floor)
+    .sort((a, b) => b.coverage - a.coverage || b.precision - a.precision)[0]
+}
+
 const SOURCE = /\.(m|c)?(t|j)sx?$/
 const NOT_SOURCE = /(^|\/)(node_modules|dist|build|\.next)\/|\.d\.ts$|\.(test|spec)\./
 
