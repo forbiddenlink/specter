@@ -13,8 +13,7 @@ knowledge graph from source + git history and exposes it as CLI commands and MCP
 - Vitest 4 (jsdom + React Testing Library for dashboard UI), Biome 2 for lint/format, Husky +
   lint-staged for pre-commit, Typedoc for API docs.
 - Fastify (dashboard server), `@modelcontextprotocol/sdk` (MCP server), `@anthropic-ai/sdk`,
-  `@ai-sdk/google` (AI-assisted commands), `simple-git`, `ts-morph` (AST analysis), OpenTelemetry
-  + Langfuse (optional tracing).
+  `simple-git`, `ts-morph` (AST analysis), OpenTelemetry (optional tracing).
 
 ## Commands
 
@@ -48,7 +47,7 @@ CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `pnpm run
 - `src/analyzers/`, `src/risk/`, `src/history/` - complexity/risk scoring and git-history mining.
 - `src/personality/` - the personality-mode system.
 - `src/dashboard/` - local web dashboard (static assets copied into `dist/dashboard/` on build).
-- `src/ai/`, `src/lib/` - AI client wrappers (Anthropic/Google), logger, telemetry, Langfuse.
+- `src/ai/`, `src/lib/` - AI client wrappers (Anthropic/Google), logger, telemetry.
 - `packages/specter-roast/` - separate npm-published sub-package.
 - `plugin/` - the Copilot CLI plugin manifest (`plugin.json`, `hooks.json`, `mcp-config.json`)
   plus its own `agents/`, `hooks/`, `skills/` (Specter's product surface, not this repo's dev
@@ -76,9 +75,8 @@ alias `@` -> `./src` (set in `vitest.config.ts`; `tsconfig.json` has no `paths` 
 ## Env vars
 
 - `ANTHROPIC_API_KEY` - enables Claude-backed AI commands (checked, not required to run).
-- `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` - optional Langfuse tracing.
 - `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` - optional OpenTelemetry.
-- `NODE_ENV`, `VERCEL_GIT_COMMIT_SHA` - used for telemetry/Langfuse environment tagging.
+- `NODE_ENV` - used for telemetry environment tagging and logger mode.
 
 ## Gotchas
 

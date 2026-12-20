@@ -21,7 +21,7 @@ Specter (`@purplegumdropz/specter`) is a local code-intelligence tool. It reads 
 | Validation | zod | ^4.0.0 | [package.json:94](package.json#L94), [src/graph/schema.ts:5](src/graph/schema.ts#L5) |
 | Dashboard | Fastify 5 plus static HTML/JS | ^5.7.0 | [package.json:83](package.json#L83), [src/dashboard/server.ts:30](src/dashboard/server.ts#L30) |
 | AI | @anthropic-ai/sdk | ^0.122.0 | [package.json:60](package.json#L60), [src/ai/claude-client.ts:7](src/ai/claude-client.ts#L7) |
-| Tracing (optional) | OpenTelemetry, Langfuse | see file | [src/lib/telemetry.ts:32-33](src/lib/telemetry.ts#L32-L33), [src/lib/langfuse.ts:15](src/lib/langfuse.ts#L15) |
+| Tracing (optional) | OpenTelemetry | see file | [src/lib/telemetry.ts:32-33](src/lib/telemetry.ts#L32-L33) |
 | Tests | Vitest 4, jsdom | 4.1.12 | [vitest.config.ts:5-10](vitest.config.ts#L5-L10), [package.json:113](package.json#L113) |
 | Lint/format | Biome, Husky, lint-staged | 2.5.15 | [package.json:97](package.json#L97), [package.json:34](package.json#L34) |
 
@@ -77,7 +77,7 @@ src/history/          health snapshots and trends
 src/config/           specter.config.json loader (zod)
 src/personality/      19 voice modes (formatter, modes, mood)
 src/ai/               Anthropic client wrapper
-src/lib/              logger, telemetry, langfuse
+src/lib/              logger, telemetry
 src/*.ts (root)       about 80 flat feature files such as report.ts, ask.ts, cost.ts
 tests/                Vitest tests mirroring src/
 claude-plugin/        Claude Code plugin hooks; .claude-plugin/marketplace.json
@@ -144,19 +144,16 @@ There is no database. State is files:
 | Service | Use | Where | Env var names | If down |
 |---|---|---|---|---|
 | Anthropic API | AI answers in `ask`, `explain`, `review` | [src/ai/claude-client.ts:23-33](src/ai/claude-client.ts#L23-L33) | `ANTHROPIC_API_KEY` | Returns a message string for 401, 429 and other errors ([:51-66](src/ai/claude-client.ts#L51-L66)) |
-| Langfuse | Optional tracing | [src/lib/langfuse.ts:18-32](src/lib/langfuse.ts#L18-L32) | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`, `LANGFUSE_HOST`, `VERCEL_GIT_COMMIT_SHA`, `NODE_ENV` | UNKNOWN (export failure handling not read) |
 | OpenTelemetry | Optional tracing | [src/lib/telemetry.ts:32-60](src/lib/telemetry.ts#L32-L60) | `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | UNKNOWN |
 | GitHub API | PR review command | [src/commands/workflow/review.ts:35-39](src/commands/workflow/review.ts#L35-L39) | `GITHUB_TOKEN` | Prints a message and returns if token missing; API failure UNKNOWN |
 | GitHub Actions | PR comments | [action.yml:5-30](action.yml#L5-L30) | `SPECTER_PERSONALITY` ([action.yml:67](action.yml#L67)) | UNKNOWN |
 | npm registry | Publish on release | [.github/workflows/publish.yml:3-5](.github/workflows/publish.yml#L3-L5) | none seen | n/a |
 | Copilot CLI / Claude Code | Plugin hosts | [plugin/hooks.json](plugin/hooks.json), [claude-plugin/hooks/hooks.json](claude-plugin/hooks/hooks.json) | none | Hooks exit 0 when specter is missing ([claude-plugin/hooks/refresh.sh:4](claude-plugin/hooks/refresh.sh#L4)) |
 
-`@ai-sdk/google` is a dependency ([package.json:59](package.json#L59)) but no import of it was found under `src/` (searched with grep). Whether anything uses it: UNKNOWN.
-
 ## 10. Config and environments
 
 - **Required env vars:** none. All are optional ([src/ai/claude-client.ts:25](src/ai/claude-client.ts#L25), [src/lib/telemetry.ts:34](src/lib/telemetry.ts#L34)).
-- **AI:** `ANTHROPIC_API_KEY`. **Tracing:** Langfuse and OTEL names in section 9. **Behaviour:** `SPECTER_ACCESSIBLE` ([src/cli.ts:38](src/cli.ts#L38)), `SPECTER_CACHE_DIR` ([src/graph/provenance.ts:17](src/graph/provenance.ts#L17)), `LOG_LEVEL` ([src/lib/logger.ts:22](src/lib/logger.ts#L22)), `GITHUB_TOKEN`.
+- **AI:** `ANTHROPIC_API_KEY`. **Tracing:** OTEL names in section 9. **Behaviour:** `SPECTER_ACCESSIBLE` ([src/cli.ts:38](src/cli.ts#L38)), `SPECTER_CACHE_DIR` ([src/graph/provenance.ts:17](src/graph/provenance.ts#L17)), `LOG_LEVEL` ([src/lib/logger.ts:22](src/lib/logger.ts#L22)), `GITHUB_TOKEN`.
 - `.env.example`: UNKNOWN, none exists in the repo (find returned nothing). The env list above comes from `process.env[...]` reads in `src/`.
 - Project config: `specter.config.json` in the scanned repo, validated by zod, falling back to defaults with a warning ([src/config/index.ts:270-299](src/config/index.ts#L270-L299)); template in [specter.config.example.json](specter.config.example.json). Dashboard default `localhost:3333` ([src/config/index.ts:209](src/config/index.ts#L209)).
 - **Run locally:** `pnpm install`, `pnpm build`, `pnpm scan`, `pnpm dashboard` ([CONTRIBUTING.md:12-19](CONTRIBUTING.md#L12-L19), [package.json:22-26](package.json#L22-L26)).
@@ -176,7 +173,7 @@ There is no database. State is files:
 - Untrusted-repo defence: the hook only reads a graph whose hash this machine recorded ([src/graph/provenance.ts:3-9](src/graph/provenance.ts#L3-L9)), and a symlinked `.specter/` is refused ([src/graph/persistence.ts:30-32](src/graph/persistence.ts#L30-L32)).
 - Private cache files use modes 0700 and 0600 ([src/risk/agent-hook.ts:91-99](src/risk/agent-hook.ts#L91-L99)).
 - Dashboard: CORS limited to localhost origins, 100 requests per minute ([src/dashboard/server.ts:33-53](src/dashboard/server.ts#L33-L53)). Default host is `localhost` ([src/config/index.ts:87](src/config/index.ts#L87)), but the host is configurable, so a non-local bind is possible (inference).
-- Secrets are read from env only (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, Langfuse keys). Contributor rule: no shell string interpolation ([CONTRIBUTING.md:62-67](CONTRIBUTING.md#L62-L67)).
+- Secrets are read from env only (`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`). Contributor rule: no shell string interpolation ([CONTRIBUTING.md:62-67](CONTRIBUTING.md#L62-L67)).
 - Reporting: GitHub Security Advisories ([SECURITY.md:11-13](SECURITY.md#L11-L13)).
 
 ## 13. Risks and technical debt
@@ -186,7 +183,6 @@ There is no database. State is files:
 - Per-file scan timeout parameter is unused ([src/graph/builder.ts:54-57](src/graph/builder.ts#L54-L57)); `_withTimeout` is also unused in the lines read ([:44](src/graph/builder.ts#L44)).
 - Large flat files: `src/report.ts` 1076 lines, `src/ask.ts` 1074, `src/fix.ts` 924 (from `wc -l`, run on this checkout).
 - CONTRIBUTING says commands are "being refactored", and many feature files still sit at `src/` root ([CONTRIBUTING.md:99](CONTRIBUTING.md#L99), [src/cli.ts:19](src/cli.ts#L19)).
-- `@ai-sdk/google` appears unused ([package.json:59](package.json#L59)).
 - The pre-commit hook calls a script in the developer's home directory if present ([.husky/pre-commit:5-7](.husky/pre-commit#L5-L7)). Behaviour on other machines: it is skipped when absent.
 - `pnpm.overrides` can be dropped by Dependabot and break CI ([CLAUDE.md:67-69](CLAUDE.md#L67-L69)).
 
@@ -203,7 +199,7 @@ There is no database. State is files:
 
 ## 15. Analysis limits
 
-- Read in full or in large part: root docs, `package.json`, `tsconfig.json`, `vitest.config.ts`, `src/cli.ts`, `src/index.ts`, `src/hook.ts`, `src/graph/`, `src/risk/{agent-hook,brief}.ts`, `src/mcp/{core,tools}.ts`, `src/dashboard/{server,api}.ts` (head), `src/ai/claude-client.ts`, `src/lib/{langfuse,telemetry}.ts`, `src/config/index.ts` (partial), `.github/workflows/ci.yml`, plugin hook files.
+- Read in full or in large part: root docs, `package.json`, `tsconfig.json`, `vitest.config.ts`, `src/cli.ts`, `src/index.ts`, `src/hook.ts`, `src/graph/`, `src/risk/{agent-hook,brief}.ts`, `src/mcp/{core,tools}.ts`, `src/dashboard/{server,api}.ts` (head), `src/ai/claude-client.ts`, `src/lib/telemetry.ts`, `src/config/index.ts` (partial), `.github/workflows/ci.yml`, plugin hook files.
 - Skipped or only listed or grepped: the roughly 80 root `src/*.ts` feature files, `src/commands/*` handlers beyond `scan` and `review`, `src/tools/`, `src/analyzers/` internals, `src/history/`, `src/personality/`, `src/ui/`, `src/dashboard/static/`, `packages/specter-roast/`, `vscode-extension/`, most workflows, all test bodies. Reading them would remove the limits on command behaviour and test coverage.
 - `scorer.ts` and `backtest.ts` were not read beyond exports; how risk scores are weighted is UNKNOWN here.
 - Nothing was run: no build, tests or coverage, so test status and the real command count (74 is from [CLAUDE.md:5](CLAUDE.md#L5)) are unverified.
