@@ -8,7 +8,7 @@
 <p align="center">
   <strong>Give your codebase a voice.</strong><br/>
   A local code-intelligence CLI for understanding change impact and prioritizing refactors.<br/>
-  <strong>74 commands. 14 MCP tools. 19 personality modes. 1 graph built from your code and git history.</strong>
+  <strong>75 commands. 14 MCP tools. 19 personality modes. 1 graph built from your code and git history.</strong>
 </p>
 
 ---

@@ -2,7 +2,7 @@
 
 `@purplegumdropz/specter` - a local code-intelligence CLI (npm-published) that builds a
 knowledge graph from source + git history and exposes it as CLI commands and MCP tools.
-74 commands, 14 MCP tools, 19 "personality" modes. Ships as a Claude Code plugin
+75 commands, 14 MCP tools, 19 "personality" modes. Ships as a Claude Code plugin
 (`claude-plugin/`, marketplace in `.claude-plugin/`), a Copilot CLI plugin (`plugin/`) and a VS Code extension (`vscode-extension/`), plus a standalone
 `packages/specter-roast` sub-package (`npx @purplegumdropz/specter-roast`).
 
@@ -40,7 +40,7 @@ CI (`.github/workflows/ci.yml`) runs `pnpm install --frozen-lockfile`, `pnpm run
   `src/hook.ts` - Claude Code edit hook (`bin: specter-hook`), kept import-light so it starts fast.
 - `src/risk/brief.ts` + `src/risk/agent-hook.ts` - the change-risk brief and the hook logic;
   `src/risk/backtest.ts` - co-change precision backtest (`specter backtest`).
-- `src/commands/{core,ai,analysis,fun,git,visualization,workflow}/` - the 74 CLI commands,
+- `src/commands/{core,ai,analysis,fun,git,visualization,workflow}/` - the 75 CLI commands,
   grouped by category.
 - `src/graph/` - knowledge graph builder, persistence, and schema.
 - `src/mcp/` - MCP server (tools, resources, prompts).
