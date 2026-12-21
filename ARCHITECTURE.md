@@ -144,7 +144,7 @@ There is no database. State is files:
 | Service | Use | Where | Env var names | If down |
 |---|---|---|---|---|
 | Anthropic API | AI answers in `ask`, `explain`, `review` | [src/ai/claude-client.ts:23-33](src/ai/claude-client.ts#L23-L33) | `ANTHROPIC_API_KEY` | Returns a message string for 401, 429 and other errors ([:51-66](src/ai/claude-client.ts#L51-L66)) |
-| OpenTelemetry | Optional tracing | [src/lib/telemetry.ts:32-60](src/lib/telemetry.ts#L32-L60) | `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | UNKNOWN |
+| OpenTelemetry | Optional tracing | [src/lib/telemetry.ts:32-60](src/lib/telemetry.ts#L32-L60) | `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` | Missing SDK packages (optional peers): prints an install command and skips tracing |
 | GitHub API | PR review command | [src/commands/workflow/review.ts:35-39](src/commands/workflow/review.ts#L35-L39) | `GITHUB_TOKEN` | Prints a message and returns if token missing; API failure UNKNOWN |
 | GitHub Actions | PR comments | [action.yml:5-30](action.yml#L5-L30) | `SPECTER_PERSONALITY` ([action.yml:67](action.yml#L67)) | UNKNOWN |
 | npm registry | Publish on release | [.github/workflows/publish.yml:3-5](.github/workflows/publish.yml#L3-L5) | none seen | n/a |

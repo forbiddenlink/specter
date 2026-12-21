@@ -75,7 +75,7 @@ alias `@` -> `./src` (set in `vitest.config.ts`; `tsconfig.json` has no `paths` 
 ## Env vars
 
 - `ANTHROPIC_API_KEY` - enables Claude-backed AI commands (checked, not required to run).
-- `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` - optional OpenTelemetry.
+- `OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME` - optional OpenTelemetry. The SDK packages are optional peer dependencies; without them `initTelemetry` prints an install command and skips tracing.
 - `NODE_ENV` - used for telemetry environment tagging and logger mode.
 
 ## Gotchas

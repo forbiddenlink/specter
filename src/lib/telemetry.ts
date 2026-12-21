@@ -20,6 +20,25 @@ const tracer = trace.getTracer(SERVICE_NAME, '1.0.0')
 
 let sdkInstance: NodeSDK | null = null
 
+/** Optional peer dependencies that tracing needs (see package.json peerDependenciesMeta). */
+export const OTEL_SDK_PACKAGES = [
+  '@opentelemetry/sdk-node',
+  '@opentelemetry/resources',
+  '@opentelemetry/semantic-conventions',
+  '@opentelemetry/exporter-trace-otlp-http',
+  '@opentelemetry/auto-instrumentations-node',
+]
+
+async function loadSdkModules(withOtlp: boolean, withAutoInstrumentation: boolean) {
+  return Promise.all([
+    import('@opentelemetry/sdk-node'),
+    import('@opentelemetry/resources'),
+    import('@opentelemetry/semantic-conventions'),
+    withOtlp ? import('@opentelemetry/exporter-trace-otlp-http') : null,
+    withAutoInstrumentation ? import('@opentelemetry/auto-instrumentations-node') : null,
+  ])
+}
+
 /**
  * Initialize the OpenTelemetry SDK.
  *
@@ -33,22 +52,26 @@ export async function initTelemetry(): Promise<void> {
   const endpoint = process.env['OTEL_EXPORTER_OTLP_ENDPOINT']
   if (!isOtelEnabled && !endpoint) return
 
-  const [{ NodeSDK, node }, { resourceFromAttributes }, { ATTR_SERVICE_NAME }] = await Promise.all([
-    import('@opentelemetry/sdk-node'),
-    import('@opentelemetry/resources'),
-    import('@opentelemetry/semantic-conventions'),
-  ])
+  // The SDK packages are optional peer dependencies, so they may not be installed.
+  let modules: Awaited<ReturnType<typeof loadSdkModules>>
+  try {
+    modules = await loadSdkModules(Boolean(endpoint), isOtelEnabled)
+  } catch {
+    console.warn(
+      `Tracing is enabled but the OpenTelemetry SDK is not installed. Install it with:\n  npm install ${OTEL_SDK_PACKAGES.join(' ')}`
+    )
+    return
+  }
+  const [{ NodeSDK, node }, { resourceFromAttributes }, { ATTR_SERVICE_NAME }, otlp, auto] = modules
 
   // Use OTLP exporter if endpoint is configured, otherwise console
-  const traceExporter = endpoint
-    ? new (await import('@opentelemetry/exporter-trace-otlp-http')).OTLPTraceExporter({
-        url: endpoint,
-      })
+  const traceExporter = otlp
+    ? new otlp.OTLPTraceExporter({ url: endpoint })
     : new node.ConsoleSpanExporter()
 
-  const instrumentations = isOtelEnabled
+  const instrumentations = auto
     ? [
-        (await import('@opentelemetry/auto-instrumentations-node')).getNodeAutoInstrumentations({
+        auto.getNodeAutoInstrumentations({
           '@opentelemetry/instrumentation-fs': { enabled: false },
         }),
       ]
