@@ -31,4 +31,50 @@ describe('reasonAboutCode', () => {
     expect(content).toBe('<context>\nconst x = 1\n</context>\n\nWhat does this do?')
     expect(content.endsWith('What does this do?')).toBe(true)
   })
+
+  it('leaves room for thinking tokens', async () => {
+    await reasonAboutCode('q', 'c')
+
+    expect(createMock.mock.calls[0]?.[0].max_tokens).toBeGreaterThanOrEqual(16000)
+  })
+
+  it('joins the text blocks and skips the thinking block', async () => {
+    createMock.mockResolvedValue({
+      stop_reason: 'end_turn',
+      content: [
+        { type: 'thinking', thinking: '' },
+        { type: 'text', text: 'first ' },
+        { type: 'text', text: 'second' },
+      ],
+    })
+
+    expect(await reasonAboutCode('q', 'c')).toBe('first second')
+  })
+
+  it.each(['max_tokens', 'model_context_window_exceeded'])(
+    'marks a reply cut off by %s as truncated',
+    async (stopReason) => {
+      createMock.mockResolvedValue({
+        stop_reason: stopReason,
+        content: [{ type: 'text', text: 'partial' }],
+      })
+
+      const result = await reasonAboutCode('q', 'c')
+
+      expect(result).toContain('partial')
+      expect(result).toContain('[Truncated:')
+    }
+  )
+
+  it.each([
+    ['max_tokens', [{ type: 'thinking', thinking: '' }]],
+    ['end_turn', []],
+    ['refusal', [{ type: 'text', text: 'partial' }]],
+  ])('returns an error for %s with no usable answer', async (stopReason, content) => {
+    createMock.mockResolvedValue({ stop_reason: stopReason, content })
+
+    const result = await reasonAboutCode('q', 'c')
+
+    expect(result).toBe(`Error: Claude returned no usable answer (stop_reason: ${stopReason}).`)
+  })
 })

@@ -30,7 +30,8 @@ export async function reasonAboutCode(prompt: string, context: string): Promise<
 
     const message = await client.messages.create({
       model: 'claude-sonnet-5',
-      max_tokens: 1024,
+      // Adaptive thinking is on by default and counts against max_tokens.
+      max_tokens: 16000,
       messages: [
         {
           role: 'user',
@@ -40,13 +41,21 @@ export async function reasonAboutCode(prompt: string, context: string): Promise<
       ],
     })
 
-    // Extract text content from the response
-    const textContent = message.content.find((block) => block.type === 'text')
-    if (textContent && textContent.type === 'text') {
-      return textContent.text
+    // A thinking block can come first, so select text blocks by type.
+    const text = message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+
+    if (!text.trim() || message.stop_reason === 'refusal') {
+      return `Error: Claude returned no usable answer (stop_reason: ${message.stop_reason}).`
     }
 
-    return 'No response generated.'
+    if (
+      message.stop_reason === 'max_tokens' ||
+      message.stop_reason === 'model_context_window_exceeded'
+    ) {
+      return `${text}\n\n[Truncated: Claude hit a length limit, so this answer is incomplete.]`
+    }
+
+    return text
   } catch (error) {
     if (error instanceof Anthropic.APIError) {
       if (error.status === 401) {
