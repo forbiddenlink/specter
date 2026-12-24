@@ -158,7 +158,7 @@ There is no database. State is files:
 - Project config: `specter.config.json` in the scanned repo, validated by zod, falling back to defaults with a warning ([src/config/index.ts:270-299](src/config/index.ts#L270-L299)); template in [specter.config.example.json](specter.config.example.json). Dashboard default `localhost:3333` ([src/config/index.ts:209](src/config/index.ts#L209)).
 - **Run locally:** `pnpm install`, `pnpm build`, `pnpm scan`, `pnpm dashboard` ([CONTRIBUTING.md:12-19](CONTRIBUTING.md#L12-L19), [package.json:22-26](package.json#L22-L26)).
 - **Test/lint:** `pnpm test:run`, `pnpm lint` ([package.json:28-30](package.json#L28-L30)).
-- **Deploy:** npm publish on GitHub release, Node 20 ([.github/workflows/publish.yml:3-5](.github/workflows/publish.yml#L3-L5), [:23-25](.github/workflows/publish.yml#L23-L25)). Hosting of a dashboard: UNKNOWN, it is a local server.
+- **Deploy:** npm publish on GitHub release, Node 22 ([.github/workflows/publish.yml:3-5](.github/workflows/publish.yml#L3-L5), [:23-25](.github/workflows/publish.yml#L23-L25)). Hosting of a dashboard: UNKNOWN, it is a local server.
 
 ## 11. Tests and quality
 

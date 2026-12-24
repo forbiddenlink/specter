@@ -42,7 +42,7 @@ runs:
     - name: Setup Node
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
       with:
-        node-version: '20'
+        node-version: '22'
 
     - name: Install Specter
       shell: bash
@@ -89,7 +89,12 @@ runs:
         if ! git check-ref-format --branch "$INPUT_BASE_REF" >/dev/null 2>&1; then
           echo "::error::Invalid base-ref"; exit 1
         fi
-        git fetch origin "$INPUT_BASE_REF" --depth=1
+        # The comparison needs the commit where the two branches split
+        if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+          git fetch --unshallow origin "$INPUT_BASE_REF"
+        else
+          git fetch origin "$INPUT_BASE_REF"
+        fi
         if specter predict --help | grep -q -- '--branch'; then
           specter predict --branch "origin/$INPUT_BASE_REF" --json > /tmp/specter-predict.json
         else

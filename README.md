@@ -26,7 +26,7 @@ specter dashboard            # the page above, for your repo
 
 ![Terminal recording: scanning Excalidraw, reading the brief for one file, then the backtest.](https://raw.githubusercontent.com/forbiddenlink/specter/main/.github/assets/demo.gif)
 
-You need Node.js 20 or later. Co-change warnings need git history.
+You need Node.js 22.13 or later. Co-change warnings need git history.
 
 ### Languages
 
