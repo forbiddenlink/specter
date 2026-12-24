@@ -1,6 +1,6 @@
 {
   "name": "specter",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Before Claude edits a file, tells it which files historically change with it, who imports it, and which tests cover it. Silent for unremarkable files.",
   "author": { "name": "Liz Stein" },
   "homepage": "https://github.com/forbiddenlink/specter",
