@@ -117,8 +117,10 @@ export async function findUnparsedFiles(rootDir: string): Promise<string[]> {
   return files.filter(isUnparsedSource).map(path.normalize)
 }
 
-// O_NOFOLLOW makes opening a link fail. Windows does not have it.
-const OPEN_FLAGS = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+// O_NOFOLLOW makes opening a link fail, and O_NONBLOCK stops a pipe from hanging the scan.
+// Windows has neither.
+const OPEN_FLAGS =
+  fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)
 
 /** File nodes for unparsed files that exist. Links and very large files are left out. */
 export function createUnparsedNodes(rootDir: string, files: Iterable<string>): FileNode[] {
@@ -127,9 +129,12 @@ export function createUnparsedNodes(rootDir: string, files: Iterable<string>): F
     let fd: number | undefined
     try {
       // Check and read the same open file, so it cannot be swapped in between
-      fd = fs.openSync(path.join(rootDir, filePath), OPEN_FLAGS)
+      const full = path.join(rootDir, filePath)
+      fd = fs.openSync(full, OPEN_FLAGS)
       const stats = fs.fstatSync(fd)
       if (!stats.isFile() || stats.size > MAX_BYTES) continue
+      // For Windows, where the open above follows links
+      if (fs.lstatSync(full).isSymbolicLink()) continue
       const lineCount = fs.readFileSync(fd, 'utf-8').split('\n').length
       nodes.push({
         id: filePath,

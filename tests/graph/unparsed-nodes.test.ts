@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -30,5 +31,10 @@ describe('createUnparsedNodes', () => {
     ])
 
     expect(nodes.map((n) => [n.filePath, n.lineCount])).toEqual([['app.py', 2]])
+  })
+
+  it.skipIf(process.platform === 'win32')('does not wait on a named pipe', () => {
+    execFileSync('mkfifo', [path.join(dir, 'pipe.py')])
+    expect(createUnparsedNodes(dir, ['pipe.py'])).toEqual([])
   })
 })
