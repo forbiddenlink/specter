@@ -3,7 +3,7 @@
 Get a brutally honest roast of your codebase. No setup required.
 
 ```bash
-npx specter-roast
+npx @purplegumdropz/specter-roast
 ```
 
 ## What It Analyzes
@@ -22,19 +22,19 @@ npx specter-roast
 
 ```bash
 # Basic roast
-npx specter-roast
+npx @purplegumdropz/specter-roast
 
 # Roast a specific directory
-npx specter-roast ./src
+npx @purplegumdropz/specter-roast ./src
 
 # Be gentle
-npx specter-roast --mild
+npx @purplegumdropz/specter-roast --mild
 
 # Maximum brutality
-npx specter-roast --savage
+npx @purplegumdropz/specter-roast --savage
 
 # JSON output for CI/CD
-npx specter-roast --json
+npx @purplegumdropz/specter-roast --json
 ```
 
 ## Example Output
@@ -61,7 +61,7 @@ npx specter-roast --json
 
 ## Want More?
 
-This is a mini-tool from [Specter](https://github.com/forbiddenlink/specter) - a full codebase intelligence toolkit with 72 commands.
+This is a mini-tool from [Specter](https://github.com/forbiddenlink/specter) - a full codebase intelligence toolkit with 75 commands.
 
 ```bash
 npm install -g @purplegumdropz/specter

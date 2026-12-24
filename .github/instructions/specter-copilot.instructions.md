@@ -5,7 +5,7 @@ applyTo: '**'
 
 # Specter + GitHub Copilot Integration Guide
 
-Specter is a codebase intelligence toolkit that gives your code a voice. Use these instructions to leverage Specter's 72 commands effectively with GitHub Copilot.
+Specter reads your code and git history to show what a change can affect. Use these instructions to use Specter's 75 commands with GitHub Copilot.
 
 ## 🚀 Quick Start Pattern
 
