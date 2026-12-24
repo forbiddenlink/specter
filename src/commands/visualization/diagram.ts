@@ -3,7 +3,6 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import {
   type DiagramFormat,
@@ -13,6 +12,7 @@ import {
 } from '../../diagram.js'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -77,37 +77,6 @@ export function register(program: Command): void {
 
       const output = formatDiagramOutput(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('┏') || line.includes('┗') || line.includes('┃')) {
-          console.log(chalk.bold.magenta(`  ${line}`))
-        } else if (
-          line.startsWith('Format:') ||
-          line.startsWith('Nodes:') ||
-          line.startsWith('Edges:')
-        ) {
-          console.log(chalk.cyan(`  ${line}`))
-        } else if (line.startsWith('Saved:')) {
-          console.log(chalk.green(`  ${line}`))
-        } else if (line.startsWith('graph TD') || line.startsWith('subgraph')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (line.includes('-->')) {
-          console.log(chalk.blue(`  ${line}`))
-        } else if (line.startsWith('─') || line.startsWith('━')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.includes('Paste into') || line.includes('Render with')) {
-          console.log(chalk.dim.italic(`  ${line}`))
-        } else if (
-          line.includes('┌') ||
-          line.includes('└') ||
-          line.includes('│') ||
-          line.includes('├')
-        ) {
-          console.log(chalk.white(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }

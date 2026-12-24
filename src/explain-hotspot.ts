@@ -42,9 +42,9 @@ async function analyzeHotspotReason(filePath: string, rootDir: string): Promise<
       const hotspot = hotspotsResult.hotspots.find((h) => h.file === relativePath)
 
       if (hotspot) {
-        reasons.push(`📈 Change frequency: ${hotspot.churn} changes`)
+        reasons.push(`Change frequency: ${hotspot.churn} changes`)
         if (hotspot.complexity) {
-          reasons.push(`🔧 Complexity: ${hotspot.complexity}`)
+          reasons.push(`Complexity: ${hotspot.complexity}`)
         }
       }
     }
@@ -55,10 +55,10 @@ async function analyzeHotspotReason(filePath: string, rootDir: string): Promise<
     const complexFile = complexFiles.find((c) => c.filePath === relativePath)
 
     if (complexFile) {
-      reasons.push(`🧮 Cyclomatic complexity: ${complexFile.complexity}`)
+      reasons.push(`Cyclomatic complexity: ${complexFile.complexity}`)
 
       if (complexFile.complexity > 20) {
-        reasons.push('⚠️  High complexity - difficult to understand and test')
+        reasons.push('High complexity - difficult to understand and test')
       }
     }
 
@@ -97,10 +97,10 @@ export async function explainHotspot(
     // Check if Copilot CLI is available
     if (!checkCopilotCLI()) {
       spinner.warn('GitHub Copilot CLI not found')
-      console.log(chalk.yellow('\n⚠️  GitHub Copilot CLI is recommended for AI explanations.'))
+      console.log(chalk.yellow('\nGitHub Copilot CLI is recommended for AI explanations.'))
       console.log(chalk.white('Install it with:'))
       console.log(chalk.cyan('  npm install -g @github/copilot\n'))
-      console.log(chalk.bold('📊 Hotspot Analysis:\n'))
+      console.log(chalk.bold('Hotspot Analysis:\n'))
       console.log(hotspotAnalysis)
       return
     }
@@ -139,15 +139,15 @@ export async function explainHotspot(
 
       spinner.succeed('Analysis complete')
 
-      console.log(`\n${chalk.bold.cyan('🔍 Hotspot Analysis:\n')}`)
+      console.log(`\n${chalk.bold.cyan('Hotspot Analysis:\n')}`)
       console.log(hotspotAnalysis)
-      console.log(`\n${chalk.bold.cyan('🤖 AI Explanation:\n')}`)
+      console.log(`\n${chalk.bold.cyan('AI Explanation:\n')}`)
       console.log(spawnResult.stdout)
 
       if (options.suggestions) {
         console.log(
           '\n' +
-            chalk.bold.green('💡 Tip:') +
+            chalk.bold.green('Tip:') +
             chalk.white(' Run ') +
             chalk.cyan(`specter suggest-refactor ${filePath}`) +
             chalk.white(' for detailed refactoring steps.')
@@ -155,7 +155,7 @@ export async function explainHotspot(
       }
     } catch (_copilotError) {
       spinner.warn('Copilot unavailable, showing metrics only')
-      console.log(`\n${chalk.bold.cyan('📊 Hotspot Analysis:\n')}`)
+      console.log(`\n${chalk.bold.cyan('Hotspot Analysis:\n')}`)
       console.log(hotspotAnalysis)
       console.log(
         chalk.dim(

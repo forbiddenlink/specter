@@ -95,6 +95,12 @@ describe('determineBusFactor', () => {
     expect(result.soleOwner).toBe('c0')
   })
 
+  it('names no owner when many people share the work with under 20% each', () => {
+    const result = determineBusFactor(mk([13, 12, 11, 11, 11, 11, 11, 10, 10]))
+    expect(result).toEqual({ busFactor: 5, soleOwner: undefined })
+    expect(determineBusFactor(mk([26, 15, 15, 15, 15, 14])).soleOwner).toBeUndefined()
+  })
+
   it('never returns a bus factor below 1, even with no contributors', () => {
     expect(determineBusFactor([])).toEqual({ busFactor: 1, soleOwner: undefined })
   })

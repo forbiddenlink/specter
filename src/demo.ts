@@ -10,6 +10,7 @@ import chalk from 'chalk'
 import gradient from 'gradient-string'
 import { getGraphStats } from './graph/builder.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { codebaseHealthScore } from './health-score.js'
 import { generateHoroscope } from './horoscope.js'
 import { analyzeHotspots } from './hotspots.js'
 import { applyPersonality } from './personality/formatter.js'
@@ -34,14 +35,6 @@ interface DemoStep {
   emoji: string
   run: (ctx: DemoContext) => Promise<string>
   delay: number
-}
-
-/**
- * Calculate health score from graph stats
- */
-function calculateHealthScore(graph: KnowledgeGraph): number {
-  const stats = getGraphStats(graph)
-  return Math.max(0, Math.min(100, Math.round(100 - stats.avgComplexity * 5)))
 }
 
 /**
@@ -81,7 +74,7 @@ async function showHeader(emoji: string, title: string): Promise<void> {
 async function demoHealth(ctx: DemoContext): Promise<string> {
   const { graph, personality } = ctx
   const stats = getGraphStats(graph)
-  const healthScore = calculateHealthScore(graph)
+  const healthScore = codebaseHealthScore(graph)
 
   const lines: string[] = []
 
@@ -119,7 +112,7 @@ async function demoHealth(ctx: DemoContext): Promise<string> {
 async function demoRoast(ctx: DemoContext): Promise<string> {
   const { graph } = ctx
   const stats = getGraphStats(graph)
-  const healthScore = calculateHealthScore(graph)
+  const healthScore = codebaseHealthScore(graph)
 
   const roasts = [
     `Your codebase has ${stats.fileCount} files. That's not a project, that's a cry for help.`,

@@ -32,15 +32,7 @@ export async function execute(graph: KnowledgeGraph, input: Input): Promise<GetR
   // Format detailed summary
   const lines: string[] = []
 
-  // Header with emoji based on risk level
-  const levelEmoji = {
-    low: '\u{1F7E2}', // green circle
-    medium: '\u{1F7E1}', // yellow circle
-    high: '\u{1F7E0}', // orange circle
-    critical: '\u{1F534}', // red circle
-  }[risk.level]
-
-  lines.push(`## ${levelEmoji} Risk Analysis: ${risk.level.toUpperCase()} (${risk.overall}/100)`)
+  lines.push(`## Risk Analysis: ${risk.level.toUpperCase()} (${risk.overall}/100)`)
   lines.push('')
   lines.push(risk.summary)
   lines.push('')
@@ -52,15 +44,7 @@ export async function execute(graph: KnowledgeGraph, input: Input): Promise<GetR
   lines.push('|--------|-------|---------|')
 
   for (const [, factor] of Object.entries(risk.factors)) {
-    const emoji =
-      factor.score <= 25
-        ? '\u{1F7E2}'
-        : factor.score <= 50
-          ? '\u{1F7E1}'
-          : factor.score <= 75
-            ? '\u{1F7E0}'
-            : '\u{1F534}'
-    lines.push(`| ${emoji} ${factor.name} | ${factor.score}/100 | ${factor.details} |`)
+    lines.push(`| ${factor.name} | ${factor.score}/100 | ${factor.details} |`)
   }
 
   lines.push('')

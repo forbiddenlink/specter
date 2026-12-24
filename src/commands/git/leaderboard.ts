@@ -9,6 +9,7 @@ import { exportToPng, getRepoUrl, isPngExportAvailable } from '../../export-png.
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { formatLeaderboard, generateLeaderboard } from '../../leaderboard.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner, showShareLinks } from '../types.js'
 
 export function register(program: Command): void {
@@ -78,39 +79,7 @@ export function register(program: Command): void {
         }
 
         // Console output with colors
-        console.log()
-        for (const line of output.split('\n')) {
-          if (line.includes('\uD83C\uDFC6')) {
-            console.log(chalk.bold.yellow(`${line}`))
-          } else if (line.includes('\uD83E\uDD47')) {
-            console.log(chalk.bold.yellow(`${line}`))
-          } else if (line.includes('\uD83E\uDD48')) {
-            console.log(chalk.hex('#C0C0C0')(`${line}`))
-          } else if (line.includes('\uD83E\uDD49')) {
-            console.log(chalk.hex('#CD7F32')(`${line}`))
-          } else if (line.includes('Health Hero')) {
-            console.log(chalk.green(`${line}`))
-          } else if (line.includes('Code Guardian')) {
-            console.log(chalk.cyan(`${line}`))
-          } else if (line.includes('Hotspot Hunter')) {
-            console.log(chalk.blue(`${line}`))
-          } else if (line.includes('Rising Star')) {
-            console.log(chalk.magenta(`${line}`))
-          } else if (line.includes('\u2550') || line.includes('\u2500')) {
-            console.log(chalk.dim(`${line}`))
-          } else if (line.includes('\uD83D\uDCCA')) {
-            console.log(chalk.bold.white(`${line}`))
-          } else if (line.includes('improving!')) {
-            console.log(chalk.green(`${line}`))
-          } else if (line.includes('needs attention')) {
-            console.log(chalk.yellow(`${line}`))
-          } else if (line.includes('commits') && line.includes('\u2502')) {
-            console.log(chalk.dim(`${line}`))
-          } else {
-            console.log(chalk.white(`${line}`))
-          }
-        }
-        console.log()
+        printReport(output)
       } catch (error) {
         if (options.json) {
           outputJsonError('leaderboard', error instanceof Error ? error.message : String(error))

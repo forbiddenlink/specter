@@ -73,7 +73,7 @@ export async function generateCommitMessage(
 
     if (!stagedSummary) {
       spinner.fail('No staged changes')
-      console.log(chalk.yellow('\n⚠️  No changes staged for commit.'))
+      console.log(chalk.yellow('\nNo changes staged for commit.'))
       console.log(
         chalk.white('Use ') + chalk.cyan('git add') + chalk.white(' to stage changes first.\n')
       )
@@ -83,7 +83,7 @@ export async function generateCommitMessage(
     // Check if Copilot CLI is available
     if (!checkCopilotCLI()) {
       spinner.fail('GitHub Copilot CLI not found')
-      console.log(chalk.yellow('\n⚠️  GitHub Copilot CLI is required for AI commit messages.'))
+      console.log(chalk.yellow('\nGitHub Copilot CLI is required for AI commit messages.'))
       console.log(chalk.white('Install it with:'))
       console.log(chalk.cyan('  npm install -g @github/copilot\n'))
       process.exit(1)
@@ -128,11 +128,11 @@ Generate a clear, concise commit message.`
 
       spinner.succeed('Commit message generated')
 
-      console.log(`\n${chalk.bold.cyan('📝 Suggested Commit Message:\n')}`)
+      console.log(`\n${chalk.bold.cyan('Suggested Commit Message:\n')}`)
       console.log(chalk.green(spawnResult.stdout.trim()))
 
       if (options.verbose) {
-        console.log(chalk.dim('\n📊 Changes:'))
+        console.log(chalk.dim('\nChanges:'))
         console.log(chalk.dim(stagedSummary))
       }
 
@@ -153,14 +153,12 @@ Generate a clear, concise commit message.`
         }
       } else {
         console.log(
-          chalk.dim(
-            '\n💡 Tip: Copy the message above or add --apply flag to commit automatically.\n'
-          )
+          chalk.dim('\nTip: Copy the message above or add --apply flag to commit automatically.\n')
         )
       }
     } catch (_copilotError) {
       spinner.fail('Failed to generate message')
-      console.log(chalk.yellow('\n⚠️  GitHub Copilot is unavailable.'))
+      console.log(chalk.yellow('\nGitHub Copilot is unavailable.'))
       console.log(chalk.white('Staged changes:'))
       console.log(stagedSummary)
     }

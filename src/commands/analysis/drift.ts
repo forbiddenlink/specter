@@ -3,12 +3,12 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { ensureGraph } from '../../auto-scan.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { detectDrift, formatDrift } from '../../drift.js'
 import { outputJson } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -24,8 +24,11 @@ export function register(program: Command): void {
       const spinner = options.json ? null : createSpinner('Detecting code drift...')
       spinner?.start()
 
-      const graph = await ensureGraph(rootDir, { json: options.json })
-      if (!graph) return
+      const graph = await ensureGraph(rootDir, { json: options.json, measured: true })
+      if (!graph) {
+        spinner?.stop()
+        return
+      }
 
       const result = await detectDrift(rootDir, graph)
       spinner?.stop()
@@ -42,23 +45,7 @@ export function register(program: Command): void {
 
       const output = formatDrift(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('CODE DRIFT') || line.includes('DRIFT')) {
-          console.log(chalk.bold.yellow(`  ${line}`))
-        } else if (line.includes('No drift') || line.includes('clean')) {
-          console.log(chalk.bold.green(`  ${line}`))
-        } else if (line.includes('similarity') || line.includes('Score')) {
-          console.log(chalk.cyan(`  ${line}`))
-        } else if (line.startsWith('RECOMMENDATIONS') || line.startsWith('SUGGESTIONS')) {
-          console.log(chalk.bold.white(`  ${line}`))
-        } else if (line.startsWith('─')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
 
       const suggestions = [
         { description: 'Find hidden coupling between drifted files', command: 'specter coupling' },

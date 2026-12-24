@@ -9,6 +9,7 @@ import type { KnowledgeGraph } from '../graph/types.js'
 import { loadSnapshots } from '../history/storage.js'
 import { analyzeTrends, getTimeSpan } from '../history/trends.js'
 import type { HealthTrend, TrendAnalysis } from '../history/types.js'
+import { getGrade } from '../ui/colors.js'
 import { coloredSparkline, healthBar } from '../ui/index.js'
 
 export const schema = {
@@ -178,27 +179,10 @@ function formatTrendSection(trend: HealthTrend): string {
  * Format trend direction for summary
  */
 function formatDirection(trend: HealthTrend): string {
-  const emoji = {
-    improving: '\u2197\uFE0F',
-    stable: '\u2192\uFE0F',
-    declining: '\u2198\uFE0F',
-  }[trend.direction]
-
   if (trend.changePercent === 0) {
-    return `${emoji} Stable`
+    return 'Stable'
   }
 
   const sign = trend.changePercent > 0 ? '+' : ''
-  return `${emoji} ${sign}${trend.changePercent}%`
-}
-
-/**
- * Get letter grade from health score
- */
-function getGrade(score: number): string {
-  if (score >= 90) return 'A'
-  if (score >= 80) return 'B'
-  if (score >= 70) return 'C'
-  if (score >= 60) return 'D'
-  return 'F'
+  return `${sign}${trend.changePercent}%`
 }

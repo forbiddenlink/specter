@@ -6,7 +6,10 @@
  */
 
 import fs from 'node:fs/promises'
+import { worstFunction } from './analyzers/complexity.js'
+import { isParsed } from './graph/languages.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { healthScoreFromComplexity } from './health-score.js'
 
 // Types
 export type DiagramFormat = 'mermaid' | 'd2' | 'ascii'
@@ -76,9 +79,9 @@ function buildDiagramData(
 
     // Calculate health score
     let health: number | undefined
-    if (options.showHealth) {
-      const complexity = node.complexity ?? 0
-      health = Math.max(0, 100 - complexity * 5)
+    if (options.showHealth && isParsed(node.filePath)) {
+      const complexity = worstFunction(graph, node.filePath)?.complexity ?? 0
+      health = healthScoreFromComplexity(complexity)
     }
 
     const fileName = parts[parts.length - 1] ?? relativePath
@@ -87,7 +90,9 @@ function buildDiagramData(
       label: fileName, // filename only
       path: relativePath,
       group,
-      complexity: options.showComplexity ? node.complexity : undefined,
+      complexity: options.showComplexity
+        ? worstFunction(graph, node.filePath)?.complexity
+        : undefined,
       health,
     })
   }

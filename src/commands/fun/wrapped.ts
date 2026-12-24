@@ -26,7 +26,7 @@ export function register(program: Command): void {
 Examples:
   $ specter wrapped
   $ specter wrapped --period quarter --png
-  $ specter wrapped --json | jq '.topFiles'
+  $ specter wrapped --json | jq '.data.topFiles'
   
 Share your wrapped stats with: specter wrapped --png && open wrapped.png
 `

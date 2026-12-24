@@ -39,7 +39,7 @@ export async function runInteractiveFix(
   console.log()
   const g = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
   console.log(g('  ╔═══════════════════════════════════════════╗'))
-  console.log(g('  ║') + chalk.bold.white('        🔧 INTERACTIVE FIX SESSION         ') + g('║'))
+  console.log(g('  ║') + chalk.bold.white('        INTERACTIVE FIX SESSION         ') + g('║'))
   console.log(g('  ╚═══════════════════════════════════════════╝'))
   console.log()
   console.log(chalk.dim(`  File: ${result.filePath}`))
@@ -60,11 +60,7 @@ export async function runInteractiveFix(
 
     const isLast = i === ordered.length - 1
 
-    console.log(
-      chalk.bold(
-        `  [${i + 1}/${ordered.length}] ${getSeverityEmoji(suggestion.severity)} ${suggestion.title}`
-      )
-    )
+    console.log(chalk.bold(`  [${i + 1}/${ordered.length}] ${suggestion.title}`))
     console.log()
 
     for (const detail of suggestion.details) {
@@ -82,12 +78,12 @@ export async function runInteractiveFix(
     const canAutoFix = isAutoFixable(suggestion)
 
     if (canAutoFix && options.autoApply) {
-      console.log(chalk.cyan('     🤖 Auto-applying safe fix...'))
+      console.log(chalk.cyan('     Auto-applying safe fix...'))
       const applied = await applyFix(result.absolutePath, suggestion)
       if (applied) {
         session.applied++
         session.fixes.push({ suggestion: suggestion.title, applied: true })
-        console.log(chalk.green('     ✅ Applied!'))
+        console.log(chalk.green('     Applied!'))
       } else {
         session.failed++
         session.fixes.push({
@@ -95,7 +91,7 @@ export async function runInteractiveFix(
           applied: false,
           error: 'Auto-fix failed',
         })
-        console.log(chalk.red('     ❌ Auto-fix failed'))
+        console.log(chalk.red('     Auto-fix failed'))
       }
     } else {
       const actions = ['Yes', 'No', 'Skip remaining']
@@ -111,12 +107,12 @@ export async function runInteractiveFix(
 
       if (canAutoFix && choice === 1) {
         // Apply automatically
-        console.log(chalk.cyan('     🤖 Applying fix...'))
+        console.log(chalk.cyan('     Applying fix...'))
         const applied = await applyFix(result.absolutePath, suggestion)
         if (applied) {
           session.applied++
           session.fixes.push({ suggestion: suggestion.title, applied: true })
-          console.log(chalk.green('     ✅ Applied!'))
+          console.log(chalk.green('     Applied!'))
         } else {
           session.failed++
           session.fixes.push({
@@ -124,7 +120,7 @@ export async function runInteractiveFix(
             applied: false,
             error: 'Apply failed',
           })
-          console.log(chalk.red('     ❌ Apply failed'))
+          console.log(chalk.red('     Apply failed'))
         }
       } else if ((canAutoFix && choice === 2) || (!canAutoFix && choice === 1)) {
         // Yes - show instructions
@@ -133,12 +129,12 @@ export async function runInteractiveFix(
         session.fixes.push({ suggestion: suggestion.title, applied: false, manual: true })
       } else if ((canAutoFix && choice === 3) || (!canAutoFix && choice === 2)) {
         // No - skip
-        console.log(chalk.dim('     ⏭️  Skipped'))
+        console.log(chalk.dim('     Skipped'))
         session.skipped++
         session.fixes.push({ suggestion: suggestion.title, applied: false })
       } else {
         // Skip remaining
-        console.log(chalk.dim(`     ⏭️  Skipping remaining ${ordered.length - i - 1} suggestions`))
+        console.log(chalk.dim(`     Skipping remaining ${ordered.length - i - 1} suggestions`))
         session.skipped += ordered.length - i
         break
       }
@@ -160,15 +156,15 @@ export async function runInteractiveFix(
   console.log(g2('  ║') + chalk.bold.white('          SESSION COMPLETE                ') + g2('║'))
   console.log(g2('  ╚═══════════════════════════════════════════╝'))
   console.log()
-  console.log(chalk.green(`  ✅ Applied: ${session.applied}`))
-  console.log(chalk.yellow(`  ⏭️  Skipped: ${session.skipped}`))
+  console.log(chalk.green(`  Applied: ${session.applied}`))
+  console.log(chalk.yellow(`  Skipped: ${session.skipped}`))
   if (session.failed > 0) {
-    console.log(chalk.red(`  ❌ Failed: ${session.failed}`))
+    console.log(chalk.red(`  Failed: ${session.failed}`))
   }
   console.log()
 
   if (session.applied > 0) {
-    console.log(chalk.cyan('  💡 Remember to:'))
+    console.log(chalk.cyan('  Remember to:'))
     console.log(chalk.dim('     1. Review the changes'))
     console.log(chalk.dim('     2. Run tests'))
     console.log(chalk.dim('     3. Re-scan: specter scan'))
@@ -302,7 +298,7 @@ async function applyFix(filePath: string, suggestion: FixSuggestion): Promise<bo
  */
 function showFixInstructions(suggestion: FixSuggestion): void {
   console.log()
-  console.log(chalk.cyan('     📋 Manual fix instructions:'))
+  console.log(chalk.cyan('     Manual fix instructions:'))
 
   if (suggestion.codeBlocks && suggestion.codeBlocks.length > 0) {
     for (const block of suggestion.codeBlocks) {
@@ -333,20 +329,6 @@ function showFixInstructions(suggestion: FixSuggestion): void {
   }
 
   console.log()
-}
-
-/**
- * Get emoji for severity
- */
-function getSeverityEmoji(severity: 'critical' | 'warning' | 'info'): string {
-  switch (severity) {
-    case 'critical':
-      return '🔴'
-    case 'warning':
-      return '🟡'
-    case 'info':
-      return '💡'
-  }
 }
 
 /**

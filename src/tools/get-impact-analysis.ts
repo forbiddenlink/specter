@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod'
+import { worstFunction } from '../analyzers/complexity.js'
 import { analyzeChangeCoupling } from '../analyzers/git.js'
 import type { GraphNode, KnowledgeGraph } from '../graph/types.js'
 
@@ -76,11 +77,11 @@ export async function execute(graph: KnowledgeGraph, input: Input): Promise<Impa
 
   const historicalCoChangers = coupling.coupledFiles.map((c) => c.file2)
   const hiddenDependencies = coupling.coupledFiles
-    .filter((c) => c.couplingStrength >= 0.5 && !c.hasImportRelationship)
+    .filter((c) => c.couplingStrength >= 0.5 && c.hasImportRelationship === false)
     .map((c) => c.file2)
 
   // 4. Calculate complexity of the file and its functions
-  const complexity = calculateFileComplexity(graph, filePath)
+  const complexity = worstFunction(graph, filePath)?.complexity ?? 0
 
   // 5. Calculate churn score
   const churnScore = calculateChurn(fileNode)
@@ -209,18 +210,6 @@ function buildImportEdges(graph: KnowledgeGraph): Set<string> {
   return edges
 }
 
-function calculateFileComplexity(graph: KnowledgeGraph, filePath: string): number {
-  let maxComplexity = 0
-
-  for (const node of Object.values(graph.nodes)) {
-    if (node.filePath === filePath && node.complexity) {
-      maxComplexity = Math.max(maxComplexity, node.complexity)
-    }
-  }
-
-  return maxComplexity
-}
-
 function calculateChurn(node: GraphNode): number {
   const modCount = node.modificationCount || 0
   const contributors = node.contributors?.length || 0
@@ -330,17 +319,9 @@ function generateSummary(data: {
 }): string {
   const parts: string[] = []
 
-  const riskEmoji =
-    {
-      low: '🟢',
-      medium: '🟡',
-      high: '🟠',
-      critical: '🔴',
-    }[data.riskLevel] || '⚪'
-
   parts.push(`## Impact Analysis: ${data.filePath}`)
   parts.push('')
-  parts.push(`${riskEmoji} **Risk Score: ${data.riskScore}/100** (${data.riskLevel.toUpperCase()})`)
+  parts.push(`**Risk Score: ${data.riskScore}/100** (${data.riskLevel.toUpperCase()})`)
   parts.push('')
 
   // Breakdown
@@ -382,11 +363,11 @@ function generateSummary(data: {
   // Hidden dependencies
   if (data.hiddenDependencies.length > 0) {
     parts.push('')
-    parts.push('### 👻 Hidden Dependencies')
+    parts.push('### Hidden Dependencies')
     parts.push('')
     parts.push('These files frequently change together but have NO import relationship:')
     for (const h of data.hiddenDependencies) {
-      parts.push(`- ⚠️ ${h}`)
+      parts.push(`- ${h}`)
     }
     parts.push('')
     parts.push('*Changes to this file often require changes to these files too.*')

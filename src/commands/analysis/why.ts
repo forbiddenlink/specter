@@ -3,10 +3,10 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { ensureGraph } from '../../auto-scan.js'
 import { outputJson } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { explainWhy, formatWhy } from '../../why.js'
 import { createSpinner } from '../types.js'
 
@@ -36,39 +36,6 @@ export function register(program: Command): void {
 
       const output = formatWhy(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('WHY DOES THIS EXIST')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (line.startsWith('File:')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (
-          line.startsWith('ORIGIN') ||
-          line.startsWith('AUTHOR') ||
-          line.startsWith('CONNECTIONS') ||
-          line.startsWith('PATTERNS') ||
-          line.startsWith('MAJOR') ||
-          line.startsWith('SUGGESTIONS')
-        ) {
-          console.log(chalk.bold.magenta(`  ${line}`))
-        } else if (line.startsWith('-'.repeat(10)) || line.startsWith('='.repeat(10))) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.includes('Created:')) {
-          console.log(chalk.green(`  ${line}`))
-        } else if (line.startsWith('   "')) {
-          console.log(chalk.italic.cyan(`  ${line}`))
-        } else if (line.startsWith('   *')) {
-          console.log(chalk.white(`  ${line}`))
-        } else if (line.startsWith('     -')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.startsWith('   !')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (line.startsWith('FILE NOT FOUND')) {
-          console.log(chalk.red(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }

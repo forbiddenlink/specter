@@ -6,13 +6,9 @@ import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
 import { createGitClient, isGitRepository } from '../../analyzers/git.js'
-import { parseGitLog, readGitLog } from '../../analyzers/git-history.js'
+import { DEFAULT_HISTORY, mineCommits } from '../../analyzers/git-history.js'
 import { outputJson } from '../../json-output.js'
-import {
-  CALIBRATION_SETTINGS,
-  pickCalibratedSetting,
-  runCoChangeBacktest,
-} from '../../risk/backtest.js'
+import { calibrateCoChange } from '../../risk/backtest.js'
 import { DEFAULT_BRIEF_THRESHOLDS } from '../../risk/brief.js'
 
 export function register(program: Command): void {
@@ -21,7 +17,7 @@ export function register(program: Command): void {
     .description('Replay git history to measure co-change prediction precision and recall')
     .option('-d, --dir <path>', 'Project root', '.')
     .option('-n, --commits <n>', 'Most recent commits to evaluate', '300')
-    .option('--history <n>', 'Commits of history to read', '3000')
+    .option('--history <n>', 'Commits of history to read', String(DEFAULT_HISTORY))
     .option('--json', 'Output as JSON')
     .addHelpText(
       'after',
@@ -33,7 +29,9 @@ edited. Only older history is used to predict which other files change with it.
   recall     share of real partners that were named
   coverage   share of edits where the brief named any partner at all
 
-The row marked * is what the Claude Code hook uses: the widest-coverage row with\n20+ predictions at 40%+ precision and no lower precision than the 5 / 50%\ndefault. The default is used when no row qualifies.`
+The row marked * is what the Claude Code hook uses. It is chosen on older commits
+and scored here on newer ones, so the rate shown is not inflated by the choice.
+The hook stays silent about partners when that rate is below ${DEFAULT_BRIEF_THRESHOLDS.minCoChangePrecision * 100}%.`
     )
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
@@ -44,29 +42,22 @@ The row marked * is what the Claude Code hook uses: the widest-coverage row with
         return
       }
 
-      const prefix = (await git.raw(['rev-parse', '--show-prefix'])).trim()
-      const commits = parseGitLog(await readGitLog(git, Number(options.history))).map((c) => ({
-        ...c,
-        files: c.files.filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length)),
-      }))
-      const rows = runCoChangeBacktest(commits, {
-        evalCommits: Number(options.commits),
-        settings: CALIBRATION_SETTINGS,
-      })
-      const calibrated = pickCalibratedSetting(rows, {
-        baseline: {
+      const commits = await mineCommits(git, { maxCommits: Number(options.history) })
+      const calibration = calibrateCoChange(
+        commits,
+        {
           minShared: DEFAULT_BRIEF_THRESHOLDS.minShared,
           minConfidence: DEFAULT_BRIEF_THRESHOLDS.minConfidence,
         },
-      })
+        { evalCommits: Number(options.commits) }
+      )
+      const rows = calibration?.rows ?? []
 
       if (options.json) {
         outputJson('backtest', {
           commitsRead: commits.length,
           rows,
-          calibrated: calibrated
-            ? { minShared: calibrated.minShared, minConfidence: calibrated.minConfidence }
-            : null,
+          calibrated: calibration?.calibrated ? calibration.setting : null,
         })
         return
       }
@@ -84,12 +75,20 @@ The row marked * is what the Claude Code hook uses: the widest-coverage row with
       console.log(chalk.dim('    shared  confidence  precision  recall  coverage'))
       const pct = (n: number) => `${Math.round(n * 100)}%`.padStart(9)
       for (const r of rows) {
-        const active = calibrated
-          ? r === calibrated
-          : r.minShared === DEFAULT_BRIEF_THRESHOLDS.minShared &&
-            r.minConfidence === DEFAULT_BRIEF_THRESHOLDS.minConfidence
+        const active = r === calibration?.heldOut
         console.log(
           `  ${active ? '*' : ' '} ${String(`>=${r.minShared}`).padStart(5)}  ${String(`>=${pct(r.minConfidence).trim()}`).padStart(10)}  ${pct(r.precision)}  ${pct(r.recall).slice(3)}  ${pct(r.coverage)}`
+        )
+      }
+      if (calibration) {
+        const { precision, hits, predictions } = calibration.heldOut
+        console.log()
+        console.log(
+          predictions < DEFAULT_BRIEF_THRESHOLDS.minBacktestPredictions
+            ? `  * Only ${predictions} predictions in recent commits: too few to rate.`
+            : precision < DEFAULT_BRIEF_THRESHOLDS.minCoChangePrecision
+              ? `  * Right ${hits} of ${predictions} times. Too low, so the brief names no partners here.`
+              : `  * Right ${hits} of ${predictions} times, on commits not used to choose this row.`
         )
       }
       console.log()

@@ -3,12 +3,12 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { ensureGraph } from '../../auto-scan.js'
 import { analyzeBusFactor, formatBusFactor } from '../../bus-factor.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { outputJson } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -27,7 +27,7 @@ export function register(program: Command): void {
 Examples:
   $ specter bus-factor
   $ specter bus-factor --critical-only
-  $ specter bus-factor --json | jq '.risks[] | select(.criticality=="critical")'
+  $ specter bus-factor --json | jq '.data.risks[] | select(.criticality=="critical")'
   
 Use this to identify knowledge silos and plan knowledge sharing sessions.
 `
@@ -60,57 +60,7 @@ Use this to identify knowledge silos and plan knowledge sharing sessions.
 
       const output = formatBusFactor(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('+--') || line.includes('|')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (line.startsWith('Overall Bus Factor')) {
-          if (line.includes('CRITICAL') || line.includes('[!!]')) {
-            console.log(chalk.bold.red(`  ${line}`))
-          } else if (line.includes('DANGEROUS') || line.includes('[!]')) {
-            console.log(chalk.bold.hex('#FFA500')(`  ${line}`))
-          } else if (line.includes('CONCERNING') || line.includes('[~]')) {
-            console.log(chalk.bold.yellow(`  ${line}`))
-          } else {
-            console.log(chalk.bold.green(`  ${line}`))
-          }
-        } else if (
-          line.startsWith('CRITICAL RISKS') ||
-          line.startsWith('[!]') ||
-          line.startsWith('[!!]')
-        ) {
-          console.log(chalk.bold.red(`  ${line}`))
-        } else if (line.startsWith('MODERATE RISKS') || line.startsWith('[~]')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (line.startsWith('HEALTHY AREAS') || line.startsWith('[+]')) {
-          console.log(chalk.green(`  ${line}`))
-        } else if (line.startsWith('SUMMARY') || line.startsWith('RECOMMENDATIONS')) {
-          console.log(chalk.bold.white(`  ${line}`))
-        } else if (line.startsWith('-'.repeat(10))) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.includes('Solo owner:')) {
-          console.log(chalk.red(`  ${line}`))
-        } else if (line.includes('lines at risk')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (line.startsWith('   ->')) {
-          console.log(chalk.italic.cyan(`  ${line}`))
-        } else if (line.startsWith('[*]')) {
-          console.log(chalk.hex('#FFA500')(`  ${line}`))
-        } else if (line.startsWith('  *')) {
-          console.log(chalk.white(`  ${line}`))
-        } else if (line.includes('... and')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (
-          line.includes('Files with single owner') ||
-          line.includes('Lines at risk') ||
-          line.includes('Percentage of codebase')
-        ) {
-          console.log(chalk.white(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
 
       // Show next steps suggestions
       if (!options.json) {

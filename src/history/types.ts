@@ -8,6 +8,8 @@ export interface HealthSnapshot {
   id: string // ISO timestamp as ID
   timestamp: string // ISO date string
   commitHash?: string // Git commit at snapshot time
+  measuredWith?: string // GRAPH_VERSION of the scan. Snapshots compare only within one version
+  files?: Record<string, number> // Complexity of each file
   metrics: {
     fileCount: number
     totalLines: number

@@ -5,6 +5,7 @@
  * highlighting key files, patterns, and entry points.
  */
 
+import { worstFunction } from './analyzers/complexity.js'
 import type { GraphNode, KnowledgeGraph } from './graph/types.js'
 
 export interface TourStop {
@@ -114,15 +115,17 @@ function findHotspots(graph: KnowledgeGraph): TourStop[] {
 
   // Find files with high complexity
   const complexFiles = nodes
-    .filter((n) => n.type === 'file' && n.complexity && n.complexity > 15)
-    .sort((a, b) => (b.complexity || 0) - (a.complexity || 0))
+    .filter((n) => n.type === 'file')
+    .map((node) => ({ node, complexity: worstFunction(graph, node.filePath)?.complexity ?? 0 }))
+    .filter(({ complexity }) => complexity > 15)
+    .sort((a, b) => b.complexity - a.complexity)
     .slice(0, 3)
 
-  for (const node of complexFiles) {
+  for (const { node, complexity } of complexFiles) {
     stops.push({
       name: `Hotspot: ${node.name}`,
       path: node.filePath,
-      description: `High complexity (${node.complexity}) - handle with care`,
+      description: `High complexity (${complexity}) - handle with care`,
       importance: 'important',
       tips: [
         'Read thoroughly before modifying',

@@ -35,18 +35,6 @@ const COMMANDS_REGISTRY: CommandRegistry[] = [
   { name: 'exit', category: 'meta', description: 'Exit interactive mode' },
 ]
 
-const CATEGORY_EMOJIS: Record<string, string> = {
-  analysis: '📊',
-  risk: '⚠️',
-  ai: '🤖',
-  suggestions: '💡',
-  team: '👥',
-  visualization: '📈',
-  stats: '📉',
-  fun: '🎮',
-  meta: '⚙️',
-}
-
 export function register(program: Command): void {
   program
     .command('interactive')
@@ -73,7 +61,7 @@ Commands available in interactive mode:
   clear               Clear screen
   exit, quit          Exit interactive mode
 
-💡 Tip: Use "help" to see all available commands and their descriptions.
+Tip: Use "help" to see all available commands and their descriptions.
 `
     )
     .action(async (options) => {
@@ -93,7 +81,7 @@ async function startInteractiveMode(rootDir: string, showWelcome: boolean = true
   }
 
   const prompt = (): void => {
-    rl.question(chalk.cyan('👻 > '), async (input) => {
+    rl.question(chalk.cyan('specter > '), async (input) => {
       const trimmedInput = input.trim()
 
       if (!trimmedInput) {
@@ -122,7 +110,7 @@ async function handleCommand(
     case 'exit':
     case 'quit':
     case 'q':
-      console.log(chalk.dim('👋 Goodbye!'))
+      console.log(chalk.dim('Goodbye!'))
       rl.close()
       process.exit(0)
       break
@@ -190,12 +178,12 @@ async function handleCommand(
         cmd,
         COMMANDS_REGISTRY.map((c) => c.name)
       )
-      console.error(chalk.red(`❌ Unknown command: ${cmd}`))
+      console.error(chalk.red(`Unknown command: ${cmd}`))
       if (suggestion) {
-        console.error(chalk.yellow(`💡 Did you mean: ${suggestion}?`))
+        console.error(chalk.yellow(`Did you mean: ${suggestion}?`))
         console.error(chalk.dim('   Type "help" for all commands'))
       } else {
-        console.error(chalk.yellow(`💡 Type "help" to see available commands`))
+        console.error(chalk.yellow(`Type "help" to see available commands`))
       }
     }
   }
@@ -203,7 +191,7 @@ async function handleCommand(
 
 function printWelcome(): void {
   console.log()
-  console.log(chalk.bold.magenta('  👻 Welcome to Specter Interactive Mode'))
+  console.log(chalk.bold.magenta('  Welcome to Specter Interactive Mode'))
   console.log(chalk.dim('  ─────────────────────────────────────'))
   console.log()
   console.log(chalk.cyan('  Type "help" to see available commands'))
@@ -228,7 +216,7 @@ function showHelp(commandFilter?: string): void {
 
 function showAvailableCommands(): void {
   console.log()
-  console.log(chalk.bold('  📚 Available Commands'))
+  console.log(chalk.bold('  Available Commands'))
   console.log(chalk.dim('  ─────────────────────'))
   console.log()
 
@@ -245,8 +233,7 @@ function showAvailableCommands(): void {
 
   // Display by category
   for (const [category, cmds] of Object.entries(grouped)) {
-    const emoji = CATEGORY_EMOJIS[category] || '•'
-    console.log(chalk.bold(`  ${emoji} ${category.toUpperCase()}`))
+    console.log(chalk.bold(`  ${category.toUpperCase()}`))
 
     for (const cmd of cmds) {
       console.log(chalk.cyan(`    ${cmd.name.padEnd(15)}`), chalk.gray(cmd.description))
@@ -255,6 +242,6 @@ function showAvailableCommands(): void {
     console.log()
   }
 
-  console.log(chalk.dim('  💡 Example: health | hotspots 5 | ask "why is X complex?"'))
+  console.log(chalk.dim('  Example: health | hotspots 5 | ask "why is X complex?"'))
   console.log()
 }

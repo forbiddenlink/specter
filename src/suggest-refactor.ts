@@ -52,10 +52,10 @@ async function analyzeRefactoringNeeds(
         issues.push(`- Cyclomatic complexity: ${file.complexity}`)
 
         if (file.complexity > 20) {
-          issues.push(`- ⚠️  Very high complexity (should be < 10)`)
+          issues.push(`- Very high complexity (should be < 10)`)
           issues.push(`- Recommendation: Split into smaller functions`)
         } else if (file.complexity > 10) {
-          issues.push(`- ⚠️  High complexity (should be < 10)`)
+          issues.push(`- High complexity (should be < 10)`)
           issues.push(`- Recommendation: Simplify conditional logic`)
         }
       }
@@ -113,9 +113,7 @@ export async function suggestRefactoring(
     // Check if Copilot CLI is available
     if (!checkCopilotCLI()) {
       spinner.fail('GitHub Copilot CLI not found')
-      console.log(
-        chalk.yellow('\n⚠️  GitHub Copilot CLI is required for AI refactoring suggestions.')
-      )
+      console.log(chalk.yellow('\nGitHub Copilot CLI is required for AI refactoring suggestions.'))
       console.log(chalk.white('Install it with:'))
       console.log(chalk.cyan('  npm install -g @github/copilot\n'))
       process.exit(1)
@@ -182,13 +180,13 @@ Include:
 
       spinner.succeed('Refactoring suggestions ready')
 
-      console.log(`\n${chalk.bold.cyan('📊 Current Code Analysis:\n')}`)
+      console.log(`\n${chalk.bold.cyan('Current Code Analysis:\n')}`)
       console.log(codeIssues)
 
-      console.log(`\n${chalk.bold.cyan('🤖 AI Refactoring Suggestions:\n')}`)
+      console.log(`\n${chalk.bold.cyan('AI Refactoring Suggestions:\n')}`)
       console.log(spawnResult.stdout)
 
-      console.log(`\n${chalk.bold.green('💡 Next Steps:')}`)
+      console.log(`\n${chalk.bold.green('Next Steps:')}`)
       console.log(chalk.white('1. Review the suggestions carefully'))
       console.log(
         chalk.white('2. Create a feature branch: ') +
@@ -203,7 +201,7 @@ Include:
       )
     } catch (_copilotError) {
       spinner.fail('Failed to generate suggestions')
-      console.log(chalk.yellow('\n⚠️  GitHub Copilot is unavailable.'))
+      console.log(chalk.yellow('\nGitHub Copilot is unavailable.'))
       console.log(chalk.white('\nCode analysis results:'))
       console.log(codeIssues)
     }

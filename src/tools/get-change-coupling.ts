@@ -26,7 +26,7 @@ export interface ChangeCouplingToolResult {
     strength: number
     strengthLabel: string
     sharedCommits: number
-    hasImportRelationship: boolean
+    hasImportRelationship?: boolean
     verdict: string
   }>
   hiddenDependencies: string[]
@@ -84,7 +84,7 @@ export async function execute(
 
   // Identify hidden dependencies (high coupling, no import)
   const hiddenDependencies = result.coupledFiles
-    .filter((c) => c.couplingStrength >= 0.5 && !c.hasImportRelationship)
+    .filter((c) => c.couplingStrength >= 0.5 && c.hasImportRelationship === false)
     .map((c) => c.file2)
 
   // Generate summary
@@ -107,7 +107,10 @@ function getStrengthLabel(strength: number): string {
   return 'weak'
 }
 
-function getVerdict(strength: number, hasImport: boolean): string {
+function getVerdict(strength: number, hasImport?: boolean): string {
+  if (hasImport === undefined && strength >= 0.5) {
+    return 'Often change together - imports are not read in this language'
+  }
   if (strength >= 0.7 && !hasImport) {
     return 'Hidden dependency - consider extracting shared logic or adding explicit dependency'
   }
@@ -129,7 +132,7 @@ function generateSummary(
     file: string
     strength: number
     strengthLabel: string
-    hasImportRelationship: boolean
+    hasImportRelationship?: boolean
   }>,
   hidden: string[],
   insights: string[]
@@ -155,11 +158,10 @@ function generateSummary(
 
   // List top coupled files
   for (const c of coupled.slice(0, 5)) {
-    const emoji = c.hasImportRelationship ? '🔗' : '👻'
     const pct = Math.round(c.strength * 100)
-    parts.push(`${emoji} **${c.file}** — ${pct}% coupling (${c.strengthLabel})`)
-    if (!c.hasImportRelationship && c.strength >= 0.5) {
-      parts.push(`   ⚠️ No import relationship - this is a hidden dependency!`)
+    parts.push(`**${c.file}** — ${pct}% coupling (${c.strengthLabel})`)
+    if (c.hasImportRelationship === false && c.strength >= 0.5) {
+      parts.push(`   No import relationship - this is a hidden dependency!`)
     }
   }
 
@@ -170,7 +172,7 @@ function generateSummary(
   // Hidden dependencies section
   if (hidden.length > 0) {
     parts.push('')
-    parts.push('### 👻 Hidden Dependencies Detected')
+    parts.push('### Hidden Dependencies Detected')
     parts.push('')
     parts.push('These files change together frequently but have NO import relationship:')
     for (const h of hidden) {

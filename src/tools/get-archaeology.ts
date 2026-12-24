@@ -394,8 +394,7 @@ function generateSummary(data: {
     parts.push(`### My Evolution`)
     parts.push('')
     for (const phase of data.evolutionPhases) {
-      const emoji = phase.version === 1 ? '🌱' : phase.description.includes('rewrite') ? '🔄' : '📈'
-      parts.push(`${emoji} **v${phase.version}** (${phase.period}) — ${phase.description}`)
+      parts.push(`**v${phase.version}** (${phase.period}) — ${phase.description}`)
       parts.push(`   by ${phase.author}: "${phase.keyChanges[0]}"`)
     }
     parts.push('')

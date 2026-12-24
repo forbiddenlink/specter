@@ -83,9 +83,9 @@ describe('computeCoChange', () => {
       commit('4', ['a.ts', 'c.ts']),
     ]
     const result = computeCoChange(commits, files)
-    expect(result['a.ts']).toEqual([{ file: 'b.ts', shared: 3, confidence: 0.75 }])
+    expect(result['a.ts']).toEqual([{ file: 'b.ts', shared: 3, total: 4, confidence: 0.75 }])
     // Directional: b.ts changed 3 times, always with a.ts
-    expect(result['b.ts']).toEqual([{ file: 'a.ts', shared: 3, confidence: 1 }])
+    expect(result['b.ts']).toEqual([{ file: 'a.ts', shared: 3, total: 3, confidence: 1 }])
     expect(result['c.ts']).toBeUndefined()
   })
 

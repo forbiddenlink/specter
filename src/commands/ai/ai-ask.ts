@@ -130,11 +130,11 @@ Please provide a clear, actionable answer based on the codebase analysis data. I
     const response = await reasonAboutCode(prompt, specterContext)
 
     spinner.succeed('Answer ready')
-    console.log(`\n${chalk.bold.cyan('🤖 Claude says:\n')}`)
+    console.log(`\n${chalk.bold.cyan('Claude says:\n')}`)
     console.log(response)
 
     if (options.verbose && specterContext) {
-      console.log(chalk.dim('\n📊 Context used:'))
+      console.log(chalk.dim('\nContext used:'))
       console.log(chalk.dim(specterContext))
     }
   } catch (error) {

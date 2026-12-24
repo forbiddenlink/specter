@@ -6,9 +6,11 @@ import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
 import { generateComplexityReport } from '../../analyzers/complexity.js'
+import { reportUnmeasured } from '../../auto-scan.js'
 import { exportToPng, getRepoUrl, isPngExportAvailable } from '../../export-png.js'
 import { getGraphStats } from '../../graph/builder.js'
 import { loadGraph } from '../../graph/persistence.js'
+import { healthScoreFromComplexity } from '../../health-score.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { createSpinner, showShareLinks } from '../types.js'
 import {
@@ -41,6 +43,7 @@ export function register(program: Command): void {
         console.log(chalk.yellow('No graph found. Run `specter scan` first.'))
         return
       }
+      if (reportUnmeasured(graph)) return
 
       const report = generateComplexityReport(graph)
       const stats = getGraphStats(graph)
@@ -57,8 +60,8 @@ export function register(program: Command): void {
       })
 
       // Calculate various stats
-      const healthScore = Math.max(0, 100 - report.averageComplexity * 5)
-      const busFactorValue = busFactor.overallBusFactor || 0
+      const healthScore = healthScoreFromComplexity(report.averageComplexity)
+      const busFactorValue = busFactor.overallBusFactor
       const hotspotCount = report.hotspots.length
 
       // Determine primary language

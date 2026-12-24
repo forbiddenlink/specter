@@ -5,6 +5,7 @@
  * versus high-risk areas that require extra caution.
  */
 
+import { worstFunction } from './analyzers/complexity.js'
 import type { GraphNode, KnowledgeGraph } from './graph/types.js'
 
 export interface ZoneFile {
@@ -41,14 +42,15 @@ function calculateSafetyScore(
   let score = 50 // Start neutral
 
   // Complexity factor (lower is safer)
-  if (node.complexity !== undefined) {
-    if (node.complexity < 5) {
+  const complexity = worstFunction(graph, node.filePath)?.complexity
+  if (complexity !== undefined) {
+    if (complexity < 5) {
       score += 15
       factors.push('Low complexity')
-    } else if (node.complexity < 10) {
+    } else if (complexity < 10) {
       score += 5
       factors.push('Moderate complexity')
-    } else if (node.complexity < 20) {
+    } else if (complexity < 20) {
       score -= 10
       factors.push('High complexity')
     } else {

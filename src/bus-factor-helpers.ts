@@ -55,15 +55,34 @@ export function calculateContributorPercentages(
 }
 
 /**
- * Determine bus factor based on significant contributors (>= 20% contribution)
+ * How many people hold the knowledge: those with at least 20% of the work, or the
+ * fewest who cover half of it together. Without the second count, an area shared by
+ * many people with under 20% each would look like it had one owner.
+ */
+export function countKeyPeople(shares: number[]): number {
+  const total = shares.reduce((sum, share) => sum + share, 0)
+  if (total === 0) return 0
+  const significant = shares.filter((share) => share >= total * 0.2).length
+
+  let covered = 0
+  let toHalf = 0
+  for (const share of [...shares].sort((a, b) => b - a)) {
+    if (covered >= total / 2) break
+    covered += share
+    toHalf++
+  }
+  return Math.max(significant, toHalf)
+}
+
+/**
+ * Determine bus factor from each person's share of the work
  * Returns the bus factor number and the sole owner if bus factor is 1
  */
 export function determineBusFactor(contributors: ContributorPercentage[]): {
   busFactor: number
   soleOwner: string | undefined
 } {
-  const significantContributors = contributors.filter((c) => c.percentage >= 20)
-  const busFactor = Math.max(1, significantContributors.length)
+  const busFactor = Math.max(1, countKeyPeople(contributors.map((c) => c.score)))
   const primaryOwner = contributors[0]
   const soleOwner = busFactor === 1 ? primaryOwner?.name : undefined
 

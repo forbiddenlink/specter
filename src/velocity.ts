@@ -7,7 +7,6 @@
 
 import type { KnowledgeGraph } from './graph/types.js'
 import { loadSnapshots } from './history/storage.js'
-import type { HealthSnapshot } from './history/types.js'
 
 // Types
 export type VelocityTrend = 'improving' | 'stable' | 'degrading' | 'critical'
@@ -72,35 +71,6 @@ function getFileComplexities(graph: KnowledgeGraph): Map<string, number> {
 }
 
 /**
- * Estimate previous file complexities from snapshot metrics
- * Since snapshots don't store per-file data, we estimate based on ratios
- */
-function estimatePreviousComplexities(
-  currentComplexities: Map<string, number>,
-  currentSnapshot: HealthSnapshot,
-  previousSnapshot: HealthSnapshot
-): Map<string, number> {
-  const estimates = new Map<string, number>()
-
-  // Calculate the ratio of complexity change
-  const currentAvg = currentSnapshot.metrics.avgComplexity
-  const previousAvg = previousSnapshot.metrics.avgComplexity
-
-  if (currentAvg === 0) {
-    return currentComplexities
-  }
-
-  const ratio = previousAvg / currentAvg
-
-  // Apply ratio to each file (simple linear estimation)
-  for (const [path, complexity] of currentComplexities) {
-    estimates.set(path, Math.round(complexity * ratio * 100) / 100)
-  }
-
-  return estimates
-}
-
-/**
  * Analyze complexity velocity
  */
 export async function analyzeVelocity(
@@ -122,8 +92,14 @@ export async function analyzeVelocity(
 
   const avgComplexity = fileCount > 0 ? totalComplexity / fileCount : 0
 
-  // Default result if no history
-  if (snapshots.length < 2) {
+  const current = snapshots[0]
+  const oldest = snapshots[snapshots.length - 1]
+  const timeSpanDays =
+    current && oldest ? daysBetween(new Date(current.timestamp), new Date(oldest.timestamp)) : 0
+  const previousComplexities = oldest?.files
+
+  // A weekly rate needs real per-file numbers from at least a day ago
+  if (!previousComplexities || timeSpanDays < 1) {
     return {
       files: [],
       overallVelocity: 0,
@@ -142,64 +118,23 @@ export async function analyzeVelocity(
     }
   }
 
-  // Get current and previous snapshots
-  const currentSnapshot = snapshots[0]
-  const previousSnapshot = snapshots[snapshots.length - 1]
-
-  // Safety check - should never happen since we checked length >= 2
-  if (!currentSnapshot || !previousSnapshot) {
-    return {
-      files: [],
-      overallVelocity: 0,
-      trend: 'stable',
-      fastestGrowing: [],
-      fastestImproving: [],
-      projectedDebtIn30Days: totalComplexity,
-      snapshotCount: snapshots.length,
-      timeSpanDays: 0,
-      currentMetrics: {
-        avgComplexity,
-        totalComplexity,
-        hotspotCount,
-        fileCount,
-      },
-    }
-  }
-
-  // Calculate time span
-  const currentDate = new Date(currentSnapshot.timestamp)
-  const previousDate = new Date(previousSnapshot.timestamp)
-  let timeSpanDays = daysBetween(currentDate, previousDate)
-
-  // Ensure minimum time span of 1 day to avoid division issues
-  // If snapshots are from the same day, treat as 1 day span
-  if (timeSpanDays < 1) {
-    timeSpanDays = 1
-  }
-
-  // Estimate previous complexities
-  const previousComplexities = estimatePreviousComplexities(
-    currentComplexities,
-    currentSnapshot,
-    previousSnapshot
-  )
+  const weeksElapsed = timeSpanDays / 7
 
   // Calculate per-file velocity
   const fileVelocities: FileVelocity[] = []
 
   for (const [path, currentComplexity] of currentComplexities) {
-    const previousComplexity = previousComplexities.get(path) ?? currentComplexity
+    const previousComplexity = previousComplexities[path]
+    if (previousComplexity === undefined) continue // Added since, so it has no rate yet
     const delta = currentComplexity - previousComplexity
 
-    // Calculate weekly velocity
-    const weeksElapsed = timeSpanDays / 7
-    const velocityPerWeek = weeksElapsed > 0 ? Math.round((delta / weeksElapsed) * 100) / 100 : 0
+    const velocityPerWeek = Math.round((delta / weeksElapsed) * 100) / 100
 
     fileVelocities.push({
       path,
       currentComplexity,
-      previousComplexity: Math.round(previousComplexity * 100) / 100,
-      delta: Math.round(delta * 100) / 100,
+      previousComplexity,
+      delta,
       velocityPerWeek,
       trend: getTrend(velocityPerWeek),
     })
@@ -217,10 +152,9 @@ export async function analyzeVelocity(
     .sort((a, b) => a.velocityPerWeek - b.velocityPerWeek)
     .slice(0, 5)
 
-  // Calculate overall velocity
-  const totalDelta = fileVelocities.reduce((sum, f) => sum + f.delta, 0)
-  const weeksElapsed = timeSpanDays / 7
-  const overallVelocity = weeksElapsed > 0 ? Math.round((totalDelta / weeksElapsed) * 100) / 100 : 0
+  // Whole-repo change, so added and deleted files count
+  const previousTotal = Object.values(previousComplexities).reduce((sum, c) => sum + c, 0)
+  const overallVelocity = Math.round(((totalComplexity - previousTotal) / weeksElapsed) * 100) / 100
 
   // Project debt in 30 days (4.3 weeks)
   const weeksIn30Days = 30 / 7
@@ -297,12 +231,12 @@ export function formatVelocity(result: VelocityResult): string {
   lines.push('')
 
   // Check for insufficient data
-  if (result.snapshotCount < 2) {
+  if (result.snapshotCount < 2 || result.timeSpanDays < 1) {
     lines.push('INSUFFICIENT DATA')
     lines.push('─'.repeat(50))
     lines.push('')
-    lines.push('  Need at least 2 snapshots to calculate velocity.')
-    lines.push('  Run `specter scan` periodically to build history.')
+    lines.push('  Need two scans at least a day apart to measure change.')
+    lines.push('  Run `specter scan` again tomorrow or later.')
     lines.push('')
     lines.push('  Current metrics:')
     lines.push(`    Files:      ${result.currentMetrics.fileCount}`)

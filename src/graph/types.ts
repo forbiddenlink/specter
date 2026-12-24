@@ -41,7 +41,8 @@ export interface GraphEdge {
 
 export interface FileNode extends GraphNode {
   type: 'file'
-  language: 'typescript' | 'javascript' | 'jsx' | 'tsx'
+  /** 'typescript' | 'tsx' | 'javascript' | 'jsx' are parsed; see graph/languages.ts for the rest */
+  language: string
   lineCount: number
   importCount: number
   exportCount: number
@@ -86,6 +87,10 @@ export interface GraphMetadata {
   coChangeAccuracy?: {
     precision: number
     predictions: number
+    /** Share of edits where any pair was strong enough to predict (0-1) */
+    coverage?: number
+    /** Commits replayed */
+    commits?: number
     minShared?: number
     minConfidence?: number
   }
@@ -96,9 +101,14 @@ export interface CoChangePartner {
   file: string
   /** Commits that touched both files */
   shared: number
-  /** shared / commits that touched the target file (0-1) */
+  /** shared / total (0-1) */
   confidence: number
+  /** Commits that touched the target file, leaving out bulk commits. Absent in older graphs. */
+  total?: number
 }
+
+/** Raise this when a scan measures files differently, so older graphs get a full rescan */
+export const GRAPH_VERSION = '1.1.0'
 
 export interface KnowledgeGraph {
   version: string
@@ -178,7 +188,8 @@ export interface ChangeCoupling {
   sharedCommits: number
   totalCommitsFile1: number
   totalCommitsFile2: number
-  hasImportRelationship: boolean
+  /** Undefined when Specter does not read imports in one of the two languages */
+  hasImportRelationship?: boolean
   recentExamples: Array<{
     hash: string
     message: string
@@ -205,7 +216,10 @@ export interface KnowledgeRisk {
 }
 
 export interface BusFactorAnalysis {
-  overallBusFactor: number
+  /** null when git history could not be read, which is not the same as a low score */
+  overallBusFactor: number | null
+  /** People who changed the analyzed files in the history window */
+  contributorCount: number
   criticalAreas: KnowledgeRisk[]
   ownershipDistribution: Array<{
     contributor: string

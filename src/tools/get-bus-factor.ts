@@ -21,7 +21,7 @@ export type Input = z.infer<z.ZodObject<typeof schema>>
 
 export interface BusFactorResult {
   analyzed: boolean
-  overallBusFactor: number
+  overallBusFactor: number | null
   riskSummary: {
     critical: number
     high: number
@@ -60,7 +60,7 @@ export async function execute(graph: KnowledgeGraph, input: Input): Promise<BusF
   if (filePaths.length === 0) {
     return {
       analyzed: false,
-      overallBusFactor: 0,
+      overallBusFactor: null,
       riskSummary: { critical: 0, high: 0, medium: 0, low: 0 },
       criticalAreas: [],
       topOwners: [],
@@ -72,6 +72,18 @@ export async function execute(graph: KnowledgeGraph, input: Input): Promise<BusF
   }
 
   const analysis = await analyzeKnowledgeDistribution(graph.metadata.rootDir, filePaths)
+
+  if (analysis.overallBusFactor === null) {
+    return {
+      analyzed: false,
+      overallBusFactor: null,
+      riskSummary: { critical: 0, high: 0, medium: 0, low: 0 },
+      criticalAreas: [],
+      topOwners: [],
+      insights: analysis.insights,
+      summary: `Bus factor unknown. ${analysis.insights.join(' ')}`,
+    }
+  }
 
   // Count risk levels
   const riskSummary = { critical: 0, high: 0, medium: 0, low: 0 }
@@ -96,7 +108,14 @@ export async function execute(graph: KnowledgeGraph, input: Input): Promise<BusF
     percentage: o.percentage,
   }))
 
-  const summary = generateSummary(analysis, riskSummary, criticalAreas, topOwners, directory)
+  const summary = generateSummary(
+    analysis,
+    analysis.overallBusFactor,
+    riskSummary,
+    criticalAreas,
+    topOwners,
+    directory
+  )
 
   return {
     analyzed: true,
@@ -130,6 +149,7 @@ function getVerdict(area: KnowledgeRisk): string {
 
 function generateSummary(
   analysis: BusFactorAnalysis,
+  busFactor: number,
   riskSummary: { critical: number; high: number; medium: number; low: number },
   criticalAreas: Array<{ path: string; owner: string; ownershipPct: number; busFactor: number }>,
   topOwners: Array<{ name: string; filesOwned: number; percentage: number }>,
@@ -141,22 +161,20 @@ function generateSummary(
   parts.push(`## Bus Factor Analysis: ${scope}`)
   parts.push('')
 
-  // Overall assessment
-  const emoji =
-    analysis.overallBusFactor < 1.5
-      ? '🔴'
-      : analysis.overallBusFactor < 2.5
-        ? '🟠'
-        : analysis.overallBusFactor < 3.5
-          ? '🟡'
-          : '🟢'
+  if (analysis.contributorCount === 1) {
+    parts.push('**Overall Bus Factor: 1**')
+    parts.push('')
+    parts.push(analysis.insights.join(' '))
+    return parts.join('\n')
+  }
 
-  parts.push(`${emoji} **Overall Bus Factor: ${analysis.overallBusFactor}**`)
+  // Overall assessment
+  parts.push(`**Overall Bus Factor: ${busFactor}**`)
   parts.push('')
 
-  if (analysis.overallBusFactor < 1.5) {
+  if (busFactor < 1.5) {
     parts.push(`*This is concerning. Much of my code is understood by only 1-2 people.*`)
-  } else if (analysis.overallBusFactor < 2.5) {
+  } else if (busFactor < 2.5) {
     parts.push(`*There's room for improvement. Consider cross-training on critical areas.*`)
   } else {
     parts.push(`*Good knowledge distribution! My team shares understanding of most code.*`)
@@ -168,10 +186,10 @@ function generateSummary(
   parts.push('')
   parts.push(`| Risk Level | Files |`)
   parts.push(`|------------|-------|`)
-  if (riskSummary.critical > 0) parts.push(`| 🔴 Critical | ${riskSummary.critical} |`)
-  if (riskSummary.high > 0) parts.push(`| 🟠 High | ${riskSummary.high} |`)
-  if (riskSummary.medium > 0) parts.push(`| 🟡 Medium | ${riskSummary.medium} |`)
-  if (riskSummary.low > 0) parts.push(`| 🟢 Low | ${riskSummary.low} |`)
+  if (riskSummary.critical > 0) parts.push(`| Critical | ${riskSummary.critical} |`)
+  if (riskSummary.high > 0) parts.push(`| High | ${riskSummary.high} |`)
+  if (riskSummary.medium > 0) parts.push(`| Medium | ${riskSummary.medium} |`)
+  if (riskSummary.low > 0) parts.push(`| Low | ${riskSummary.low} |`)
   parts.push('')
 
   // Critical areas
@@ -187,7 +205,7 @@ function generateSummary(
     )
 
     if (critical.length > 0) {
-      parts.push('**🔴 Critical Risk** (single owner, 80%+ ownership):')
+      parts.push('**Critical Risk** (single owner, 80%+ ownership):')
       for (const area of critical.slice(0, 5)) {
         parts.push(`- \`${area.path}\` — ${area.owner} owns ${area.ownershipPct}%`)
       }
@@ -195,7 +213,7 @@ function generateSummary(
     }
 
     if (high.length > 0) {
-      parts.push('**🟠 High Risk**:')
+      parts.push('**High Risk**:')
       for (const area of high.slice(0, 5)) {
         parts.push(`- \`${area.path}\` — Owned by ${area.owner}`)
       }

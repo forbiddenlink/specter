@@ -6,8 +6,11 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { hasMeasuredCode } from '../graph/languages.js'
+import { codebaseHealthScore } from '../health-score.js'
 import * as getCodebaseSummary from '../tools/get-codebase-summary.js'
 import * as getComplexityHotspots from '../tools/get-complexity-hotspots.js'
+import { getGrade } from '../ui/colors.js'
 import { getGraph } from './core.js'
 
 /**
@@ -54,24 +57,21 @@ export function registerResources(server: McpServer): void {
         const graph = await getGraph()
         const hotspots = getComplexityHotspots.execute(graph, { limit: 10 })
 
-        // Calculate health score
-        const avgComplexity =
-          hotspots.hotspots.length > 0
-            ? hotspots.hotspots.reduce((sum, h) => sum + h.complexity, 0) / hotspots.hotspots.length
-            : 0
-        const healthScore = Math.max(0, Math.round(100 - avgComplexity * 3))
+        const measured = hasMeasuredCode(graph)
+        const healthScore = codebaseHealthScore(graph)
 
         const health = {
-          score: healthScore,
-          grade: healthScore >= 80 ? 'A' : healthScore >= 60 ? 'B' : healthScore >= 40 ? 'C' : 'D',
+          score: measured ? healthScore : null,
+          grade: measured ? getGrade(healthScore) : null,
           hotspotCount: hotspots.hotspots.length,
           topHotspots: hotspots.hotspots.slice(0, 5).map((h) => ({
             file: h.filePath,
             name: h.name,
             complexity: h.complexity,
           })),
-          recommendation:
-            healthScore >= 80
+          recommendation: !measured
+            ? 'Not measured: complexity is read in TypeScript and JavaScript only.'
+            : healthScore >= 80
               ? "I'm in great shape!"
               : healthScore >= 60
                 ? 'Some areas could use refactoring.'

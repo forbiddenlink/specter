@@ -3,11 +3,11 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { formatTour, generateTour } from '../../tour.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -44,22 +44,6 @@ export function register(program: Command): void {
 
       const output = formatTour(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('TOUR') || line.includes('🗺️')) {
-          console.log(chalk.bold.magenta(`  ${line}`))
-        } else if (line.includes('Stop #') || line.includes('📍')) {
-          console.log(chalk.bold.yellow(`  ${line}`))
-        } else if (line.includes('Key Files') || line.includes('Entry Points')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (line.startsWith('─')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.startsWith('  •') || line.startsWith('  -')) {
-          console.log(chalk.white(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }

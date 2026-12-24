@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MinedCommit } from '../../src/analyzers/git-history.js'
 import {
   type BacktestRow,
+  calibrateCoChange,
   pickCalibratedSetting,
   runCoChangeBacktest,
 } from '../../src/risk/backtest.js'
@@ -126,5 +127,27 @@ describe('pickCalibratedSetting', () => {
 
   it('returns undefined when no setting reaches the precision floor', () => {
     expect(pickCalibratedSetting([row(3, 0.3, 0.2, 0.4), row(5, 0.5, 0.35, 0.1)])).toBeUndefined()
+  })
+})
+
+describe('calibrateCoChange', () => {
+  const baseline = { minShared: 5, minConfidence: 0.5 }
+
+  it('reports the rate from newer commits, not from the ones that chose the setting', () => {
+    // a and b always change together in the older half, never in the newer half
+    const history = Array.from({ length: 80 }, (_, i) => c(i, i < 40 ? ['a.ts', 'b.ts'] : ['a.ts']))
+    const result = calibrateCoChange(newestFirst(history), baseline)
+    expect(result?.calibrated).toBe(true)
+    expect(result?.heldOut.predictions).toBeGreaterThanOrEqual(20)
+    expect(result?.heldOut.hits).toBe(0)
+  })
+
+  it('falls back to the default setting when none qualifies, and handles no history', () => {
+    const history = Array.from({ length: 10 }, (_, i) => c(i, ['a.ts']))
+    expect(calibrateCoChange(newestFirst(history), baseline)).toMatchObject({
+      calibrated: false,
+      setting: baseline,
+    })
+    expect(calibrateCoChange([], baseline)).toBeUndefined()
   })
 })

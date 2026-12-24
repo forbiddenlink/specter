@@ -7,12 +7,14 @@
 
 import path from 'node:path'
 import { type SimpleGit, simpleGit } from 'simple-git'
-import type { ChangeCoupling, ChangeCouplingResult, GitFileHistory } from '../graph/types.js'
-import {
-  CALIBRATION_SETTINGS,
-  pickCalibratedSetting,
-  runCoChangeBacktest,
-} from '../risk/backtest.js'
+import { isParsed, isSourceFile } from '../graph/languages.js'
+import type {
+  ChangeCoupling,
+  ChangeCouplingResult,
+  GitFileHistory,
+  GraphMetadata,
+} from '../graph/types.js'
+import { calibrateCoChange } from '../risk/backtest.js'
 import { DEFAULT_BRIEF_THRESHOLDS } from '../risk/brief.js'
 import {
   type CoChangeOptions,
@@ -20,8 +22,7 @@ import {
   computeCoChange,
   countAuthors,
   type MinedCommit,
-  parseGitLog,
-  readGitLog,
+  mineCommits,
   summarizeFileHistories,
 } from './git-history.js'
 
@@ -35,7 +36,7 @@ export interface GitAnalysisResult {
   /** Distinct authors in the mined window */
   windowAuthors?: number
   /** Backtested hit rate of co-change predictions at the brief's thresholds */
-  coChangeAccuracy?: { precision: number; predictions: number }
+  coChangeAccuracy?: GraphMetadata['coChangeAccuracy']
   repoStats: {
     totalCommits: number
     totalContributors: number
@@ -209,35 +210,18 @@ export async function analyzeGitHistory(
   let commits: MinedCommit[] = []
   let headCommit: string | undefined
   try {
-    // git prints paths relative to the repo root; the scan may target a subdirectory
-    const prefix = (await git.raw(['rev-parse', '--show-prefix'])).trim()
     headCommit = (await git.raw(['rev-parse', 'HEAD'])).trim() || undefined
-    const raw = await readGitLog(git, options.maxCommits ?? 2000)
-    commits = parseGitLog(raw).map((commit) => ({
-      ...commit,
-      files: commit.files.filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length)),
-    }))
+    commits = await mineCommits(git, { maxCommits: options.maxCommits })
   } catch {
     // Empty repo (no HEAD) or unreadable history: fall through with no commits
   }
 
   const fileHistories = summarizeFileHistories(commits, filePaths)
   const coChange = computeCoChange(commits, filePaths, options.coChange)
-  const rows = runCoChangeBacktest(commits, { settings: CALIBRATION_SETTINGS })
-  const calibrated = pickCalibratedSetting(rows, {
-    baseline: {
-      minShared: DEFAULT_BRIEF_THRESHOLDS.minShared,
-      minConfidence: DEFAULT_BRIEF_THRESHOLDS.minConfidence,
-    },
+  const calibration = calibrateCoChange(commits, {
+    minShared: DEFAULT_BRIEF_THRESHOLDS.minShared,
+    minConfidence: DEFAULT_BRIEF_THRESHOLDS.minConfidence,
   })
-  // No setting qualifies: record the default's track record so the brief can stay silent
-  const measured =
-    calibrated ??
-    rows.find(
-      (r) =>
-        r.minShared === DEFAULT_BRIEF_THRESHOLDS.minShared &&
-        r.minConfidence === DEFAULT_BRIEF_THRESHOLDS.minConfidence
-    )
   onProgress?.(filePaths.length, filePaths.length)
 
   return {
@@ -246,13 +230,13 @@ export async function analyzeGitHistory(
     coChange,
     headCommit,
     windowAuthors: countAuthors(commits),
-    coChangeAccuracy: measured
+    coChangeAccuracy: calibration
       ? {
-          precision: measured.precision,
-          predictions: measured.predictions,
-          ...(calibrated
-            ? { minShared: calibrated.minShared, minConfidence: calibrated.minConfidence }
-            : {}),
+          precision: calibration.heldOut.precision,
+          predictions: calibration.heldOut.predictions,
+          coverage: calibration.heldOut.coverage,
+          commits: commits.length,
+          ...(calibration.calibrated ? calibration.setting : {}),
         }
       : undefined,
     repoStats,
@@ -347,7 +331,7 @@ export async function analyzeChangeCoupling(
 
         for (const file of changedFiles) {
           // Skip non-source files
-          if (!file.match(/\.(ts|tsx|js|jsx)$/)) continue
+          if (!isSourceFile(file)) continue
 
           const existing = coChangeCount.get(file)
           if (existing) {
@@ -384,6 +368,7 @@ export async function analyzeChangeCoupling(
 
       if (couplingStrength >= minCouplingStrength) {
         // Check if there's an import relationship
+        const importsRead = isParsed(targetFile) && isParsed(file)
         const hasImport =
           importEdges.has(`${targetFile}->${file}`) || importEdges.has(`${file}->${targetFile}`)
 
@@ -403,7 +388,7 @@ export async function analyzeChangeCoupling(
           sharedCommits: data.count,
           totalCommitsFile1: totalTargetCommits,
           totalCommitsFile2,
-          hasImportRelationship: hasImport,
+          hasImportRelationship: importsRead ? hasImport : undefined,
           recentExamples: data.commits.slice(0, 3),
         })
       }
@@ -439,7 +424,9 @@ function generateCouplingInsights(_targetFile: string, couplings: ChangeCoupling
   }
 
   // Hidden dependencies (high coupling but no import)
-  const hidden = couplings.filter((c) => !c.hasImportRelationship && c.couplingStrength >= 0.5)
+  const hidden = couplings.filter(
+    (c) => c.hasImportRelationship === false && c.couplingStrength >= 0.5
+  )
   if (hidden.length > 0) {
     insights.push(
       `Found ${hidden.length} hidden dependency: ${hidden.map((h) => h.file2).join(', ')} ` +
@@ -456,7 +443,9 @@ function generateCouplingInsights(_targetFile: string, couplings: ChangeCoupling
         `${c.file2} changes together ${pct}% of the time (${c.sharedCommits} shared commits). ` +
           (c.hasImportRelationship
             ? 'They have a direct dependency.'
-            : "Consider if these should be merged or if there's a missing abstraction.")
+            : c.hasImportRelationship === undefined
+              ? 'Specter does not read imports in this language.'
+              : "Consider if these should be merged or if there's a missing abstraction.")
       )
     }
   }

@@ -4,8 +4,8 @@ import {
   buildEndpointJson,
   buildMarkdownSnippet,
   buildSvgBadge,
-  healthScoreFromComplexity,
 } from '../src/badge.js'
+import { healthScoreFromComplexity } from '../src/health-score.js'
 
 describe('healthScoreFromComplexity', () => {
   it('matches the health command formula and clamps at zero', () => {

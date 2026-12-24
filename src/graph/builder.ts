@@ -24,7 +24,15 @@ import {
   type ImportResolver,
 } from '../analyzers/imports.js'
 import { getDirtyFiles } from './changes.js'
-import type { FileNode, GraphEdge, GraphMetadata, GraphNode, KnowledgeGraph } from './types.js'
+import { createUnparsedNodes, findUnparsedFiles, isUnparsedSource } from './languages.js'
+import {
+  type FileNode,
+  GRAPH_VERSION,
+  type GraphEdge,
+  type GraphMetadata,
+  type GraphNode,
+  type KnowledgeGraph,
+} from './types.js'
 
 /** Extensions a full scan includes (see getSourceFiles defaults) */
 const SOURCE_FILE = /\.(ts|tsx|js|jsx)$/
@@ -218,7 +226,7 @@ function assembleGraph(
   if (gitResult?.windowAuthors !== undefined) metadata.authorCount = gitResult.windowAuthors
   if (gitResult?.coChangeAccuracy) metadata.coChangeAccuracy = gitResult.coChangeAccuracy
 
-  const graph: KnowledgeGraph = { version: '1.0.0', metadata, nodes, edges }
+  const graph: KnowledgeGraph = { version: GRAPH_VERSION, metadata, nodes, edges }
   if (gitResult?.isGitRepo) graph.coChange = gitResult.coChange
   if (extras.dirtyFiles && extras.dirtyFiles.length > 0) metadata.dirtyFiles = extras.dirtyFiles
   const unresolved = [...(extras.unresolvedImporters ?? [])].filter((f) => f in nodes).sort()
@@ -257,7 +265,9 @@ export async function buildKnowledgeGraph(options: BuildOptions): Promise<BuildR
   const project = createProject(rootDir)
   const sourceFiles = getSourceFiles(project, rootDir, patterns)
 
-  if (sourceFiles.length === 0) {
+  const unparsed = patterns ? [] : createUnparsedNodes(rootDir, await findUnparsedFiles(rootDir))
+
+  if (sourceFiles.length === 0 && unparsed.length === 0) {
     return {
       graph: createEmptyGraph(rootDir, startTime),
       errors: [{ file: rootDir, error: 'No source files found' }],
@@ -265,7 +275,8 @@ export async function buildKnowledgeGraph(options: BuildOptions): Promise<BuildR
     }
   }
 
-  onProgress?.('Found files', sourceFiles.length, sourceFiles.length)
+  const found = sourceFiles.length + unparsed.length
+  onProgress?.('Found files', found, found)
 
   // Phase 2: Analyze AST for each file
   const resolver = createImportResolver(rootDir)
@@ -278,8 +289,8 @@ export async function buildKnowledgeGraph(options: BuildOptions): Promise<BuildR
     onProgress,
     errors,
   })
-  const { astResults } = analyzed
   Object.assign(nodes, analyzed.nodes)
+  for (const node of unparsed) nodes[node.id] = node
   edges.push(...analyzed.edges)
 
   // Phase 4: Analyze git history (optional)
@@ -288,7 +299,9 @@ export async function buildKnowledgeGraph(options: BuildOptions): Promise<BuildR
   if (includeGitHistory) {
     onProgress?.('Analyzing git history', 0, 1)
 
-    const filePaths = astResults.map((r) => r.fileNode.filePath)
+    const filePaths = Object.values(nodes)
+      .filter((n) => n.type === 'file')
+      .map((n) => n.filePath)
 
     gitResult = await analyzeGitHistory(rootDir, filePaths, (completed, total) =>
       onProgress?.('Analyzing git history', completed, total)
@@ -320,7 +333,7 @@ export async function buildKnowledgeGraph(options: BuildOptions): Promise<BuildR
  */
 function createEmptyGraph(rootDir: string, startTime: number): KnowledgeGraph {
   return {
-    version: '1.0.0',
+    version: GRAPH_VERSION,
     metadata: {
       scannedAt: new Date().toISOString(),
       scanDurationMs: Date.now() - startTime,
@@ -406,6 +419,9 @@ export async function updateGraphIncremental(
     errors,
   })
   Object.assign(nodes, analyzed.nodes)
+  for (const node of createUnparsedNodes(rootDir, [...changed].filter(isUnparsedSource))) {
+    nodes[node.id] = node
+  }
   edges.push(...analyzed.edges)
 
   let gitResult: GitAnalysisResult | null = null
@@ -444,8 +460,9 @@ export function getGraphStats(graph: KnowledgeGraph) {
     edgesByType[edge.type] = (edgesByType[edge.type] || 0) + 1
   }
 
+  // File nodes carry a total for the whole file, so counting them skews the average
   const complexities = Object.values(graph.nodes)
-    .filter((n) => n.complexity !== undefined)
+    .filter((n) => n.type !== 'file' && n.complexity !== undefined)
     .map((n) => n.complexity!)
 
   const avgComplexity =

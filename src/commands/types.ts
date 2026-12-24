@@ -36,7 +36,7 @@ export function showShareLinks(commandType: string, repoUrl?: string | null): vo
   import('../export-png.js').then(({ generateShareUrls }) => {
     const shareUrls = generateShareUrls(commandType, repoUrl)
     console.log()
-    console.log(chalk.bold.magenta('  📤 Share your results:'))
+    console.log(chalk.bold.magenta('  Share your results:'))
     console.log(chalk.cyan(`     Twitter: `) + chalk.dim(shareUrls.twitter))
     console.log(chalk.cyan(`     LinkedIn: `) + chalk.dim(shareUrls.linkedin))
   })

@@ -3,11 +3,11 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { formatReviewers, suggestReviewers } from '../../reviewers.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -43,30 +43,6 @@ export function register(program: Command): void {
 
       const output = formatReviewers(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('┏') || line.includes('┗') || line.includes('┃')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (line.includes('PRIMARY')) {
-          console.log(chalk.bold.yellow(`  ${line}`))
-        } else if (line.includes('BACKUP')) {
-          console.log(chalk.bold.blue(`  ${line}`))
-        } else if (line.includes('OPTIONAL')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.includes('WARNINGS')) {
-          console.log(chalk.bold.red(`  ${line}`))
-        } else if (line.includes('RECOMMENDATIONS')) {
-          console.log(chalk.bold.green(`  ${line}`))
-        } else if (line.startsWith('─') || line.startsWith('━')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.includes('Score:')) {
-          console.log(chalk.white(`  ${line}`))
-        } else if (line.startsWith('  •')) {
-          console.log(chalk.white(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }

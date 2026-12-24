@@ -6,13 +6,16 @@
  */
 
 import { type SimpleGit, simpleGit } from 'simple-git'
+import { mergeIdentities } from './analyzers/git-history.js'
 import {
   buildRiskItem,
   calculateContributorPercentages,
   determineBusFactor,
   determineCriticality,
 } from './bus-factor-helpers.js'
+import { isSourceFile } from './graph/languages.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { logger } from './lib/logger.js'
 
 export interface BusFactorRisk {
   area: string // Directory or file
@@ -25,8 +28,11 @@ export interface BusFactorRisk {
 }
 
 export interface BusFactorResult {
-  overallBusFactor: number
-  riskLevel: 'healthy' | 'concerning' | 'dangerous' | 'critical'
+  /** null when there is no git history or no scanned file to measure */
+  overallBusFactor: number | null
+  /** People who changed the scanned files in the history window */
+  contributorCount: number
+  riskLevel: 'healthy' | 'concerning' | 'dangerous' | 'critical' | 'unknown'
   risks: BusFactorRisk[]
   summary: {
     soloOwnedFiles: number
@@ -75,6 +81,10 @@ export async function analyzeBusFactor(
   const areaStats = groupFilesByArea(sourceFiles, graph)
   await analyzeGitHistory(git, areaStats, sourceFiles)
 
+  const contributorCount = new Set(
+    [...areaStats.values()].flatMap((stats) => [...stats.contributors.keys()])
+  ).size
+
   // Calculate risks and build results
   const risks = calculateAreaRisks(areaStats, graph)
   const filteredRisks = options.criticalOnly
@@ -84,10 +94,12 @@ export async function analyzeBusFactor(
   const summary = calculateSummary(risks, graph)
   const overallBusFactor = calculateOverallBusFactor(risks)
   const riskLevel = determineRiskLevel(overallBusFactor, summary.percentageAtRisk)
-  const recommendations = generateRecommendations(filteredRisks, summary, riskLevel)
+  const recommendations =
+    contributorCount === 1 ? [] : generateRecommendations(filteredRisks, summary, riskLevel)
 
   return {
     overallBusFactor,
+    contributorCount,
     riskLevel,
     risks: filteredRisks,
     summary,
@@ -109,8 +121,9 @@ async function validateGitRepository(git: SimpleGit): Promise<{
     return {
       isValid: false,
       errorResult: {
-        overallBusFactor: 0,
-        riskLevel: 'critical',
+        overallBusFactor: null,
+        contributorCount: 0,
+        riskLevel: 'unknown',
         risks: [],
         summary: { soloOwnedFiles: 0, soloOwnedLines: 0, percentageAtRisk: 0 },
         recommendations: ['This is not a git repository.'],
@@ -133,8 +146,9 @@ function getSourceFiles(graph: KnowledgeGraph): string[] {
  */
 function getNoSourceFilesResult(): BusFactorResult {
   return {
-    overallBusFactor: 0,
-    riskLevel: 'critical',
+    overallBusFactor: null,
+    contributorCount: 0,
+    riskLevel: 'unknown',
     risks: [],
     summary: { soloOwnedFiles: 0, soloOwnedLines: 0, percentageAtRisk: 0 },
     recommendations: ['No source files found in the knowledge graph.'],
@@ -192,7 +206,16 @@ async function analyzeGitHistory(
 ): Promise<void> {
   try {
     // Get commit log with numstat for line counts
-    const rawLog = await git.raw(['log', '--numstat', '--format=%H|%an|%aI', '-500'])
+    const rawLog = await git.raw(['log', '--numstat', '--format=%aN|%aE|%aI', '-500'])
+    const personFor = mergeIdentities(
+      rawLog
+        .split('\n')
+        .filter((line) => line.includes('|'))
+        .map((line) => {
+          const [name = '', email = ''] = line.split('|')
+          return { name, email }
+        })
+    )
 
     let currentAuthor = ''
     let currentDate = new Date()
@@ -200,8 +223,8 @@ async function analyzeGitHistory(
     for (const line of rawLog.split('\n')) {
       if (line.includes('|')) {
         const parts = line.split('|')
-        if (parts.length >= 3 && parts[1] && parts[2]) {
-          currentAuthor = parts[1]
+        if (parts.length >= 3 && parts[0] && parts[2]) {
+          currentAuthor = personFor(parts[0], parts[1] ?? '').name
           currentDate = new Date(parts[2])
         }
       } else if (line.match(/^\d+\s+\d+\s+.+/)) {
@@ -237,52 +260,8 @@ async function analyzeGitHistory(
         }
       }
     }
-  } catch {
-    // Fall back to simpler analysis if numstat fails
-    try {
-      const log = await git.log({ maxCount: 200 })
-
-      for (const commit of log.all) {
-        try {
-          const filesRaw = await git.raw([
-            'diff-tree',
-            '--no-commit-id',
-            '--name-only',
-            '-r',
-            commit.hash,
-          ])
-
-          const files = filesRaw
-            .trim()
-            .split('\n')
-            .filter((f) => f)
-
-          for (const file of files) {
-            const area = findAreaForFile(file, areaStats, sourceFiles)
-            if (area) {
-              const stats = areaStats.get(area)!
-              stats.totalCommits++
-
-              const existing = stats.contributors.get(commit.author_name)
-              if (existing) {
-                existing.commits++
-              } else {
-                stats.contributors.set(commit.author_name, {
-                  commits: 1,
-                  linesAdded: 0,
-                  linesRemoved: 0,
-                  lastCommit: new Date(commit.date),
-                })
-              }
-            }
-          }
-        } catch {
-          // Skip problematic commits
-        }
-      }
-    } catch {
-      // Git analysis failed completely
-    }
+  } catch (error) {
+    logger.warn({ error }, 'Could not read git history for bus factor')
   }
 }
 
@@ -295,7 +274,7 @@ function findAreaForFile(
   sourceFiles: string[]
 ): string | null {
   // Only track source files
-  if (!file.match(/\.(ts|tsx|js|jsx)$/)) return null
+  if (!isSourceFile(file)) return null
   if (!sourceFiles.includes(file)) return null
 
   const parts = file.split('/')
@@ -548,6 +527,19 @@ export function formatBusFactor(result: BusFactorResult): string {
   lines.push('+-------------------------------------------------+')
   lines.push('')
 
+  if (result.contributorCount === 1) {
+    lines.push('Bus factor: 1. One person made every commit in this history.')
+    lines.push('')
+    return lines.join('\n')
+  }
+
+  if (result.overallBusFactor === null || result.riskLevel === 'unknown') {
+    lines.push('Bus factor: unknown.')
+    lines.push(...result.recommendations)
+    lines.push('')
+    return lines.join('\n')
+  }
+
   // Overall bus factor with risk level
   const riskEmoji = getRiskEmoji(result.riskLevel)
   const riskColor = getRiskLabel(result.riskLevel)
@@ -570,7 +562,7 @@ export function formatBusFactor(result: BusFactorResult): string {
       if (risk.soleOwner) {
         const topContributor = risk.contributors[0]
         lines.push(
-          `   Solo owner: ${risk.soleOwner} (${topContributor?.percentage || 0}% of commits)`
+          `   Main author: ${risk.soleOwner} (${topContributor?.percentage || 0}% of changes)`
         )
       }
       lines.push(`   ${risk.linesOfCode.toLocaleString()} lines at risk`)
@@ -583,7 +575,7 @@ export function formatBusFactor(result: BusFactorResult): string {
       if (risk.soleOwner) {
         const topContributor = risk.contributors[0]
         lines.push(
-          `   Solo owner: ${risk.soleOwner} (${topContributor?.percentage || 0}% of commits)`
+          `   Main author: ${risk.soleOwner} (${topContributor?.percentage || 0}% of changes)`
         )
       }
       lines.push(`   ${risk.linesOfCode.toLocaleString()} lines at risk`)

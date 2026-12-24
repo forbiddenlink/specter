@@ -45,8 +45,7 @@ export function register(program: Command): void {
       }
 
       console.log()
-      console.log(chalk.bold('👻 Specter Status'))
-      console.log(chalk.dim('─'.repeat(40)))
+      console.log(chalk.bold('Specter status'))
       console.log(`  Status:     ${isStale ? chalk.yellow('Stale') : chalk.green('Fresh')}`)
       console.log(`  Scanned:    ${chalk.cyan(metadata?.scannedAt || 'Unknown')}`)
       console.log(`  Files:      ${chalk.cyan(metadata?.fileCount || 0)}`)

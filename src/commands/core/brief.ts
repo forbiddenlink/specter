@@ -7,7 +7,7 @@ import chalk from 'chalk'
 import type { Command } from 'commander'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson } from '../../json-output.js'
-import { buildFileBrief, renderAgentBrief } from '../../risk/brief.js'
+import { buildFileBrief, renderAgentBrief, sharedCommits } from '../../risk/brief.js'
 
 export function register(program: Command): void {
   program
@@ -54,14 +54,20 @@ Examples:
       console.log(chalk.dim(`graph from ${brief.scannedAt}`))
       console.log()
       console.log(
-        `  Complexity  ${brief.maxComplexity}${brief.complexSymbol ? chalk.dim(` (${brief.complexSymbol})`) : ''}`
+        brief.parsed
+          ? `  Complexity  ${brief.maxComplexity}${brief.complexSymbol ? chalk.dim(` (${brief.complexSymbol})`) : ''}`
+          : '  Complexity  not measured in this language'
       )
       console.log(`  Commits     ${brief.churn}`)
       if (brief.hotspotPercentile !== null) {
-        console.log(`  Hotspot     higher than ${pct(brief.hotspotPercentile)} of files`)
+        console.log(
+          `  Hotspot     higher than ${Math.min(99, Math.round(brief.hotspotPercentile * 100))}% of files`
+        )
       }
       console.log(
-        `  Imported by ${brief.dependents.length} file${brief.dependents.length === 1 ? '' : 's'}`
+        brief.parsed
+          ? `  Imported by ${brief.dependents.length} file${brief.dependents.length === 1 ? '' : 's'}`
+          : '  Imported by not read in this language'
       )
       for (const dep of brief.dependents.slice(0, 5)) console.log(chalk.dim(`              ${dep}`))
       if (brief.owners.length > 0)
@@ -73,7 +79,7 @@ Examples:
         console.log(chalk.dim('    nothing above the mining threshold'))
       for (const p of brief.coChange) {
         console.log(
-          `    ${p.file}  ${chalk.cyan(pct(p.confidence))} ${chalk.dim(`(${p.shared} commits)`)}${p.linked ? '' : chalk.yellow('  no import link')}`
+          `    ${p.file}  ${chalk.cyan(pct(p.confidence))} ${chalk.dim(`(${sharedCommits(p)})`)}${p.linked === false ? chalk.yellow('  no import link') : ''}`
         )
       }
 

@@ -18,6 +18,7 @@ export interface RiskFactor {
   name: string
   score: number // 0-100
   weight: number // How much this contributes to overall
+  measured?: false // Set when the changed files' language is not parsed; left out of the total
   details: string // Human-readable explanation
   items?: string[] // Specific files or issues
 }

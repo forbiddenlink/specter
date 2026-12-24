@@ -6,6 +6,7 @@
  */
 
 import { type SimpleGit, simpleGit } from 'simple-git'
+import { worstFunction } from './analyzers/complexity.js'
 import type { GraphNode, KnowledgeGraph } from './graph/types.js'
 import { getBranchChangesOrThrow } from './risk/diff-analyzer.js'
 
@@ -155,9 +156,10 @@ function calculateRiskScore(
   // Graph-based risk (if we have node data)
   if (node) {
     // Complexity
-    if (node.complexity !== undefined && node.complexity > 15) {
+    const worst = worstFunction(graph, node.filePath)
+    if (worst && worst.complexity > 15) {
       score += 15
-      factors.push(`High complexity (${node.complexity})`)
+      factors.push(`High complexity (${worst.name}: ${worst.complexity})`)
     }
 
     // Dependents (how many files import this)

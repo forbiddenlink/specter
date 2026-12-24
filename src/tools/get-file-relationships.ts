@@ -150,7 +150,7 @@ function generateSummary(
 
   // Coupling assessment
   if (couplingScore > 0.7) {
-    parts.push('⚠️ High coupling - changes here may have wide impact.')
+    parts.push('High coupling - changes here may have wide impact.')
   } else if (couplingScore > 0.4) {
     parts.push('Moderate coupling - be mindful of dependencies.')
   }

@@ -6,7 +6,9 @@
  */
 
 import { simpleGit } from 'simple-git'
+import { countKeyPeople } from '../bus-factor-helpers.js'
 import type { BusFactorAnalysis, KnowledgeRisk } from '../graph/types.js'
+import { type MinedCommit, mineCommits } from './git-history.js'
 
 export interface FileOwnership {
   filePath: string
@@ -35,96 +37,66 @@ export async function analyzeKnowledgeDistribution(
 ): Promise<BusFactorAnalysis> {
   const { maxCommits = 500, criticalThreshold: _criticalThreshold = 1 } = options
 
-  const git = simpleGit(rootDir)
-
-  try {
-    await git.status()
-  } catch {
-    return {
-      overallBusFactor: 0,
-      criticalAreas: [],
-      ownershipDistribution: [],
-      insights: ['Not a git repository'],
-    }
-  }
-
-  // Analyze ownership per file
   const fileOwnership = new Map<string, FileOwnership>()
-  const globalContributors = new Map<string, number>()
+  const wanted = new Set(filePaths)
 
-  // Get commit log with file stats
+  let commits: MinedCommit[]
   try {
-    const log = await git.log({
-      maxCount: maxCommits,
-      '--stat': null,
-      '--name-only': null,
-    })
-
-    for (const commit of log.all) {
-      const author = commit.author_name
-      globalContributors.set(author, (globalContributors.get(author) || 0) + 1)
-
-      // Parse files from the commit (they come in diff.files or we need to fetch separately)
-      // Using raw command for more reliable file extraction
-      try {
-        const filesRaw = await git.raw([
-          'diff-tree',
-          '--no-commit-id',
-          '--name-only',
-          '-r',
-          commit.hash,
-        ])
-
-        const files = filesRaw
-          .trim()
-          .split('\n')
-          .filter((f) => f)
-
-        for (const file of files) {
-          // Only track source files
-          if (!file.match(/\.(ts|tsx|js|jsx)$/)) continue
-          if (!filePaths.includes(file)) continue
-
-          if (!fileOwnership.has(file)) {
-            fileOwnership.set(file, {
-              filePath: file,
-              contributors: new Map(),
-              totalCommits: 0,
-              lastModified: new Date(commit.date),
-            })
-          }
-
-          const ownership = fileOwnership.get(file)!
-          ownership.totalCommits++
-
-          if (new Date(commit.date) > ownership.lastModified) {
-            ownership.lastModified = new Date(commit.date)
-          }
-
-          const contrib = ownership.contributors.get(author)
-          if (contrib) {
-            contrib.commits++
-            contrib.lastCommit = new Date(commit.date)
-          } else {
-            ownership.contributors.set(author, {
-              commits: 1,
-              linesChanged: 0,
-              lastCommit: new Date(commit.date),
-            })
-          }
-        }
-      } catch {}
-    }
+    commits = await mineCommits(simpleGit(rootDir), { maxCommits })
   } catch (error) {
     return {
-      overallBusFactor: 0,
+      overallBusFactor: null,
+      contributorCount: 0,
       criticalAreas: [],
       ownershipDistribution: [],
       insights: [
-        `Error analyzing git history: ${error instanceof Error ? error.message : 'Unknown'}`,
+        `Could not read git history: ${error instanceof Error ? error.message.trim() : 'unknown error'}`,
       ],
     }
   }
+
+  // Commits arrive newest first, so the first one seen for a file or person is the latest
+  for (const commit of commits) {
+    for (const file of commit.files) {
+      if (!wanted.has(file)) continue
+
+      let ownership = fileOwnership.get(file)
+      if (!ownership) {
+        ownership = {
+          filePath: file,
+          contributors: new Map(),
+          totalCommits: 0,
+          lastModified: new Date(commit.date),
+        }
+        fileOwnership.set(file, ownership)
+      }
+      ownership.totalCommits++
+
+      const contributor = ownership.contributors.get(commit.author)
+      if (contributor) contributor.commits++
+      else {
+        ownership.contributors.set(commit.author, {
+          commits: 1,
+          linesChanged: 0,
+          lastCommit: new Date(commit.date),
+        })
+      }
+    }
+  }
+
+  if (fileOwnership.size === 0) {
+    return {
+      overallBusFactor: null,
+      contributorCount: 0,
+      criticalAreas: [],
+      ownershipDistribution: [],
+      insights: ['No commits in the history window touch the scanned files.'],
+    }
+  }
+
+  const contributorCount = new Set(
+    [...fileOwnership.values()].flatMap((o) => [...o.contributors.keys()])
+  ).size
 
   // Calculate bus factor for each file
   const knowledgeRisks: KnowledgeRisk[] = []
@@ -142,12 +114,7 @@ export async function analyzeKnowledgeDistribution(
     const [primaryOwner, primaryStats] = firstContributor
     const ownershipPercentage = Math.round((primaryStats.commits / ownership.totalCommits) * 100)
 
-    // Bus factor = number of people who have made significant contributions
-    // "Significant" = at least 20% of commits
-    const significantThreshold = ownership.totalCommits * 0.2
-    const busFactor = contributors.filter(
-      ([_, stats]) => stats.commits >= significantThreshold
-    ).length
+    const busFactor = countKeyPeople(contributors.map(([_, stats]) => stats.commits))
 
     const daysSinceLastChange = Math.floor(
       (Date.now() - ownership.lastModified.getTime()) / (1000 * 60 * 60 * 24)
@@ -168,6 +135,20 @@ export async function analyzeKnowledgeDistribution(
     })
   }
 
+  const ownershipDistribution = calculateOwnershipDistribution(fileOwnership)
+
+  // With one committer every file has one owner by definition, so listing files as
+  // risks would say nothing about any of them
+  if (contributorCount === 1) {
+    return {
+      overallBusFactor: 1,
+      contributorCount,
+      criticalAreas: [],
+      ownershipDistribution,
+      insights: ['One person made every commit in this history, so the bus factor is 1.'],
+    }
+  }
+
   // Sort by risk (critical first)
   const riskOrder = { critical: 0, high: 1, medium: 2, low: 3 }
   knowledgeRisks.sort((a, b) => riskOrder[a.riskLevel] - riskOrder[b.riskLevel])
@@ -178,14 +159,12 @@ export async function analyzeKnowledgeDistribution(
   )
   const overallBusFactor = calculateOverallBusFactor(knowledgeRisks)
 
-  // Calculate ownership distribution
-  const ownershipDistribution = calculateOwnershipDistribution(fileOwnership)
-
   // Generate insights
   const insights = generateInsights(knowledgeRisks, ownershipDistribution, criticalAreas)
 
   return {
     overallBusFactor,
+    contributorCount,
     criticalAreas: criticalAreas.slice(0, 20),
     ownershipDistribution: ownershipDistribution.slice(0, 10),
     insights,
@@ -269,7 +248,7 @@ function generateInsights(
   const singleOwner = risks.filter((r) => r.busFactor === 1 && r.ownershipPercentage >= 80)
   if (singleOwner.length > 0) {
     insights.push(
-      `⚠️ ${singleOwner.length} files have a single owner with 80%+ ownership. ` +
+      `${singleOwner.length} files have a single owner with 80%+ ownership. ` +
         `If they leave, this knowledge could be lost.`
     )
   }

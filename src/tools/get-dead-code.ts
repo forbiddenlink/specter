@@ -140,7 +140,7 @@ function generateSummary(items: DeadCodeItem[], totalCount: number, directory?: 
 
   // Advice
   parts.push('')
-  parts.push('💡 These exports might be:')
+  parts.push('These exports might be:')
   parts.push('- Truly unused (safe to remove)')
   parts.push('- Used via dynamic imports or external consumers')
   parts.push('- Part of a public API')

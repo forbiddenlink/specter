@@ -12,10 +12,17 @@
  * - Structured error responses
  */
 
+import { readFileSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { initTelemetry } from './lib/telemetry.js'
 import { registerPrompts, registerResources, registerTools } from './mcp/index.js'
+
+const VERSION: string = (
+  JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf-8')) as {
+    version: string
+  }
+).version
 
 // Initialize telemetry before server starts
 void initTelemetry()
@@ -26,7 +33,7 @@ void initTelemetry()
 function createServer(): McpServer {
   const server = new McpServer({
     name: 'specter',
-    version: '1.0.0',
+    version: VERSION,
   })
 
   // Register all MCP components

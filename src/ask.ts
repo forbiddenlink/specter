@@ -61,28 +61,11 @@ interface PersonalityTemplate {
  */
 const PERSONALITY_TEMPLATES: Record<PersonalityMode, PersonalityTemplate> = {
   default: {
-    intro: (type, subject) => {
-      switch (type) {
-        case 'what-does':
-          return `Let me tell you about ${subject}...`
-        case 'where-is':
-          return `Looking for ${subject}...`
-        case 'who-wrote':
-          return `Let me check the git history for ${subject}...`
-        case 'why-exists':
-          return `Here's what I know about why ${subject} exists...`
-        case 'how-works':
-          return `Let me explain how ${subject} works...`
-        case 'list':
-          return `Here's what I found for ${subject}...`
-        default:
-          return `Here's what I know about ${subject}...`
-      }
-    },
+    intro: () => '',
     notFound: (subject) => `I couldn't find anything matching "${subject}" in the codebase.`,
     found: (subject, count) =>
       `Found ${count} relevant ${count === 1 ? 'item' : 'items'} for "${subject}".`,
-    closing: () => 'Feel free to ask more questions about the codebase.',
+    closing: () => '',
   },
 
   noir: {

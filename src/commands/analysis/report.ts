@@ -7,6 +7,7 @@ import chalk from 'chalk'
 import type { Command } from 'commander'
 import { ensureGraph } from '../../auto-scan.js'
 import { formatReportSummary, generateReport } from '../../report.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -30,7 +31,7 @@ export function register(program: Command): void {
       const spinner = options.json ? null : createSpinner('Generating comprehensive report...')
       spinner?.start()
 
-      const graph = await ensureGraph(rootDir, { json: options.json })
+      const graph = await ensureGraph(rootDir, { json: options.json, measured: true })
       if (!graph) {
         spinner?.stop()
         return
@@ -58,17 +59,7 @@ export function register(program: Command): void {
 
           // Show summary
           const summary = formatReportSummary(result)
-          for (const line of summary.split('\n')) {
-            if (line.includes('+') || line.includes('|')) {
-              console.log(chalk.bold.green(line))
-            } else if (line.includes('KEY METRICS:')) {
-              console.log(chalk.bold.cyan(line))
-            } else if (line.includes('Saved to:')) {
-              console.log(chalk.bold.yellow(line))
-            } else {
-              console.log(chalk.white(line))
-            }
-          }
+          printReport(summary)
         } else {
           // Output to stdout
           if (options.json) {

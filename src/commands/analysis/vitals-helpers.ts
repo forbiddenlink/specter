@@ -8,9 +8,9 @@ import chalk from 'chalk'
 export interface VitalsMetrics {
   healthScore: number
   avgComplexity: number
-  busFactorValue: number
+  /** null when git history could not be read */
+  busFactorValue: number | null
   deadExports: number
-  coverageEstimate: number
   healthTrend?: number // health change from previous snapshot
   fileCount: number
 }
@@ -40,8 +40,7 @@ export function getComplexityStatus(avgComplexity: number): {
 } {
   const color = avgComplexity <= 5 ? chalk.green : avgComplexity <= 10 ? chalk.yellow : chalk.red
   const status = `${avgComplexity.toFixed(0)}`
-  const statusText =
-    avgComplexity <= 5 ? 'healthy' : avgComplexity <= 10 ? '⚠️  warning' : 'critical'
+  const statusText = avgComplexity <= 5 ? 'healthy' : avgComplexity <= 10 ? 'warning' : 'critical'
 
   return { color, status, statusText }
 }
@@ -49,15 +48,24 @@ export function getComplexityStatus(avgComplexity: number): {
 /**
  * Determine bus factor status and color
  */
-export function getBusFactorStatus(busFactorValue: number): {
+export function getBusFactorStatus(
+  busFactorValue: number | null,
+  contributorCount?: number
+): {
   color: (str: string) => string
   status: string
   statusText: string
 } {
+  if (busFactorValue === null) {
+    return { color: chalk.dim, status: 'n/a', statusText: 'unknown' }
+  }
+  if (contributorCount === 1) {
+    return { color: chalk.dim, status: '1.0', statusText: 'one committer' }
+  }
+
   const color = busFactorValue >= 3 ? chalk.green : busFactorValue >= 2 ? chalk.yellow : chalk.red
   const status = busFactorValue.toFixed(1)
-  const statusText =
-    busFactorValue >= 3 ? 'healthy' : busFactorValue >= 2 ? '😰 at risk' : 'critical'
+  const statusText = busFactorValue >= 3 ? 'healthy' : busFactorValue >= 2 ? 'at risk' : 'critical'
 
   return { color, status, statusText }
 }
@@ -73,27 +81,10 @@ export function getDeadExportsStatus(deadExports: number): {
 } {
   const color = deadExports === 0 ? chalk.green : deadExports <= 5 ? chalk.yellow : chalk.red
   const status = String(deadExports)
-  const statusText = deadExports === 0 ? 'clean' : deadExports <= 5 ? '👻 haunted' : 'infested'
+  const statusText = deadExports === 0 ? 'clean' : deadExports <= 5 ? 'a few' : 'many'
   const barValue = deadExports === 0 ? 0 : Math.min(deadExports, 20)
 
   return { color, status, statusText, barValue }
-}
-
-/**
- * Determine coverage status and color
- */
-export function getCoverageStatus(coverageEstimate: number): {
-  color: (str: string) => string
-  percent: string
-  statusText: string
-} {
-  const color =
-    coverageEstimate >= 80 ? chalk.green : coverageEstimate >= 50 ? chalk.yellow : chalk.red
-  const percent = Math.round(coverageEstimate).toString()
-  const statusText =
-    coverageEstimate >= 80 ? '🛡️  solid' : coverageEstimate >= 50 ? '🛡️  decent' : 'sparse'
-
-  return { color, percent, statusText }
 }
 
 /**
@@ -130,7 +121,7 @@ export function formatHealthIndicator(trend?: number): string {
   if (trend === undefined || trend === 0) {
     return chalk.dim('--')
   }
-  return trend > 0 ? chalk.green(`📈 +${trend}`) : chalk.red(`${trend}`)
+  return trend > 0 ? chalk.green(`+${trend}`) : chalk.red(`${trend}`)
 }
 
 /**

@@ -3,10 +3,10 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { ensureGraph } from '../../auto-scan.js'
 import { outputJson } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { findExperts, formatWho } from '../../who.js'
 import { createSpinner } from '../types.js'
 
@@ -36,32 +36,6 @@ export function register(program: Command): void {
 
       const output = formatWho(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('+') || line.includes('|')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (line.includes('-'.repeat(10))) {
-          console.log(chalk.dim.cyan(`  ${line}`))
-        } else if (line.startsWith('File:')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (
-          line.startsWith('EXPERTS') ||
-          line.startsWith('RELATED') ||
-          line.startsWith('SUGGESTIONS')
-        ) {
-          console.log(chalk.bold.magenta(`  ${line}`))
-        } else if (line.startsWith('-')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.includes('Primary')) {
-          console.log(chalk.green(`  ${line}`))
-        } else if (line.includes('Tip:')) {
-          console.log(chalk.italic.cyan(`  ${line}`))
-        } else if (line.includes('Warning:')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }

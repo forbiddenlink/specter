@@ -50,3 +50,5 @@ export {
   sparkline,
   stackedBar,
 } from './progress.js'
+// Plain report output
+export { printReport, stripEmoji } from './report.js'

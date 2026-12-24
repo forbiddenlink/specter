@@ -11,9 +11,10 @@ import path from 'node:path'
 import { createSnapshot } from '../history/snapshot.js'
 import { saveSnapshot } from '../history/storage.js'
 import { logger } from '../lib/logger.js'
+import { EXCLUDED_DIRS, hasMeasuredCode, isSourceFile } from './languages.js'
 import { isRecordedGraph, recordGraph } from './provenance.js'
 import { KnowledgeGraphSchema } from './schema.js'
-import type { GraphMetadata, KnowledgeGraph } from './types.js'
+import { GRAPH_VERSION, type GraphMetadata, type KnowledgeGraph } from './types.js'
 
 const SPECTER_DIR = '.specter'
 const GRAPH_FILE = 'graph.json'
@@ -59,8 +60,7 @@ export async function saveGraph(graph: KnowledgeGraph, rootDir: string): Promise
 
   // Auto-create health snapshot for trend tracking
   try {
-    const snapshot = await createSnapshot(graph)
-    await saveSnapshot(rootDir, snapshot)
+    if (hasMeasuredCode(graph)) await saveSnapshot(rootDir, await createSnapshot(graph))
   } catch {
     // Snapshot creation is non-critical, don't fail the save
   }
@@ -163,7 +163,7 @@ export async function isGraphStale(rootDir: string): Promise<boolean> {
     const files = await getSourceFilePaths(rootDir)
     const graph = await loadGraph(rootDir)
 
-    if (!graph) {
+    if (!graph || graph.version !== GRAPH_VERSION) {
       return true
     }
 
@@ -194,8 +194,6 @@ export async function isGraphStale(rootDir: string): Promise<boolean> {
  */
 async function getSourceFilePaths(rootDir: string): Promise<string[]> {
   const files: string[] = []
-  const extensions = ['.ts', '.tsx', '.js', '.jsx']
-  const ignoreDirs = ['node_modules', 'dist', 'build', '.git', '.specter', 'coverage']
 
   async function walk(dir: string) {
     const entries = await fs.readdir(dir, { withFileTypes: true })
@@ -205,12 +203,11 @@ async function getSourceFilePaths(rootDir: string): Promise<string[]> {
       const relativePath = path.relative(rootDir, fullPath)
 
       if (entry.isDirectory()) {
-        if (!ignoreDirs.includes(entry.name)) {
+        if (!EXCLUDED_DIRS.includes(entry.name)) {
           await walk(fullPath)
         }
       } else if (entry.isFile()) {
-        const ext = path.extname(entry.name)
-        if (extensions.includes(ext)) {
+        if (isSourceFile(relativePath)) {
           files.push(relativePath)
         }
       }

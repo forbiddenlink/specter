@@ -9,17 +9,17 @@ import { generateComplexityReport } from '../../analyzers/complexity.js'
 import { ensureGraph } from '../../auto-scan.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { getGraphStats } from '../../graph/builder.js'
+import { healthScoreFromComplexity } from '../../health-score.js'
 import { loadSnapshots } from '../../history/storage.js'
 import { outputJson } from '../../json-output.js'
+import { execute as findDeadCode } from '../../tools/get-dead-code.js'
 import { coloredSparkline } from '../../ui/index.js'
 import {
   formatHealthIndicator,
   getBusFactorStatus,
   getComplexityStatus,
-  getCoverageStatus,
   getDeadExportsStatus,
   getHealthStatus,
-  makeBar,
   type VitalsMetrics,
 } from './vitals-helpers.js'
 
@@ -34,7 +34,7 @@ export function register(program: Command): void {
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
 
-      const graph = await ensureGraph(rootDir, { json: options.json })
+      const graph = await ensureGraph(rootDir, { json: options.json, measured: true })
       if (!graph) return
 
       const report = generateComplexityReport(graph)
@@ -52,22 +52,10 @@ export function register(program: Command): void {
       })
 
       // Calculate health score
-      const healthScore = Math.max(0, 100 - report.averageComplexity * 5)
+      const healthScore = healthScoreFromComplexity(report.averageComplexity)
 
       // Count dead/unused exports
-      const exportedNodes = Object.values(graph.nodes).filter(
-        (n) => n.exported && n.type !== 'file'
-      )
-      const importEdges = graph.edges.filter((e) => e.type === 'imports')
-      const importedIds = new Set(importEdges.map((e) => e.target))
-      const deadExports = exportedNodes.filter((n) => !importedIds.has(n.id)).length
-
-      // Calculate coverage estimate (files with complexity data / total files)
-      const filesWithComplexity = Object.values(graph.nodes).filter(
-        (n) => n.type === 'file' && n.complexity !== undefined
-      ).length
-      const coverageEstimate =
-        stats.fileCount > 0 ? (filesWithComplexity / stats.fileCount) * 100 : 0
+      const deadExports = findDeadCode(graph, { limit: 1 }).totalCount
 
       // Load snapshots for heartbeat sparkline
       const snapshots = await loadSnapshots(rootDir)
@@ -76,9 +64,8 @@ export function register(program: Command): void {
       const metrics: VitalsMetrics = {
         healthScore,
         avgComplexity: report.averageComplexity,
-        busFactorValue: busFactor.overallBusFactor || 0,
+        busFactorValue: busFactor.overallBusFactor,
         deadExports,
-        coverageEstimate,
         healthTrend:
           snapshots.length >= 2 && snapshots[0] && snapshots[1]
             ? snapshots[0].metrics.healthScore - snapshots[1].metrics.healthScore
@@ -94,7 +81,6 @@ export function register(program: Command): void {
           avgComplexity: metrics.avgComplexity,
           busFactor: metrics.busFactorValue,
           deadExports: metrics.deadExports,
-          coverageEstimate: Math.round(metrics.coverageEstimate),
           stats: {
             fileCount: stats.fileCount,
             totalLines: stats.totalLines,
@@ -114,119 +100,43 @@ export function register(program: Command): void {
         .reverse()
         .map((s) => s.metrics.healthScore)
 
-      const W = 51
-      const B = chalk.bold.magenta
-
       // Get all status information
       const healthStatus = getHealthStatus(metrics.healthScore)
       const complexityStatus = getComplexityStatus(metrics.avgComplexity)
-      const busFactorStatus = getBusFactorStatus(metrics.busFactorValue)
+      const busFactorStatus = getBusFactorStatus(metrics.busFactorValue, busFactor.contributorCount)
       const deadExportsStatus = getDeadExportsStatus(metrics.deadExports)
-      const coverageStatus = getCoverageStatus(metrics.coverageEstimate)
       const healthIndicator = formatHealthIndicator(metrics.healthTrend)
 
+      const row = (label: string, value: string, status: string) =>
+        console.log(`  ${label.padEnd(16)}${value.padEnd(10)}${status}`)
+
       console.log()
-      console.log(B(`╔${'═'.repeat(W)}╗`))
-
-      // Header with pulse
-      console.log(
-        B('║') +
-          chalk.bold.white('  SPECTER VITAL SIGNS') +
-          '              ' +
-          '❤️  ' +
-          healthStatus.color(`PULSE: ${healthStatus.status}`) +
-          B('║')
+      console.log(`  ${chalk.bold('Vital signs')}`)
+      console.log()
+      row(
+        'Health',
+        `${Math.round(metrics.healthScore)}/100`,
+        `${healthStatus.color(healthStatus.status.toLowerCase())}  ${healthIndicator}`
       )
-
-      console.log(B(`╠${'═'.repeat(W)}╣`))
-      console.log(B('║') + ' '.repeat(W) + B('║'))
-
-      // Health
-      console.log(
-        B('║') +
-          `  HEALTH      [` +
-          healthStatus.color(makeBar(metrics.healthScore, 100, 10)) +
-          `] ` +
-          String(Math.round(metrics.healthScore)).padStart(2) +
-          `/100   ` +
-          healthIndicator +
-          ' '.repeat(8) +
-          B('║')
+      row(
+        'Complexity',
+        `${metrics.avgComplexity.toFixed(1)} avg`,
+        complexityStatus.color(complexityStatus.statusText)
       )
-
-      // Complexity
-      console.log(
-        B('║') +
-          `  COMPLEXITY  [` +
-          complexityStatus.color(makeBar(metrics.avgComplexity, 30, 10)) +
-          `] ` +
-          complexityStatus.status.padStart(2) +
-          ` avg   ` +
-          complexityStatus.color(complexityStatus.statusText) +
-          ' '.repeat(4) +
-          B('║')
+      row('Bus factor', busFactorStatus.status, busFactorStatus.color(busFactorStatus.statusText))
+      row(
+        'Unused exports',
+        String(metrics.deadExports),
+        deadExportsStatus.color(deadExportsStatus.statusText)
       )
-
-      // Bus factor
-      console.log(
-        B('║') +
-          `  BUS FACTOR  [` +
-          busFactorStatus.color(makeBar(metrics.busFactorValue, 5, 10)) +
-          `] ` +
-          busFactorStatus.status.padStart(3) +
-          `      ` +
-          busFactorStatus.color(busFactorStatus.statusText) +
-          ' '.repeat(4) +
-          B('║')
-      )
-
-      // Dead code
-      console.log(
-        B('║') +
-          `  DEAD CODE   [` +
-          deadExportsStatus.color(makeBar(deadExportsStatus.barValue, 20, 10)) +
-          `] ` +
-          deadExportsStatus.status.padStart(3) +
-          ` exp  ` +
-          deadExportsStatus.color(deadExportsStatus.statusText) +
-          ' '.repeat(4) +
-          B('║')
-      )
-
-      // Coverage estimate
-      console.log(
-        B('║') +
-          `  COVERAGE    [` +
-          coverageStatus.color(makeBar(metrics.coverageEstimate, 100, 10)) +
-          `] ` +
-          coverageStatus.percent.padStart(2) +
-          `%      ` +
-          coverageStatus.color(coverageStatus.statusText) +
-          ' '.repeat(4) +
-          B('║')
-      )
-
-      console.log(B('║') + ' '.repeat(W) + B('║'))
-      console.log(B(`╠${'═'.repeat(W)}╣`))
-
-      // Heartbeat sparkline
-      console.log(`${B('║')}  💓 HEARTBEAT (last 30 scans)${' '.repeat(23)}${B('║')}`)
-
+      console.log()
       if (heartbeatData.length >= 2) {
-        const sparkline = coloredSparkline(heartbeatData, true)
-        const sparklineVisibleLen = sparkline.replace(/\x1b\[[0-9;]*m/g, '').length
         console.log(
-          `${B('║')}  ${sparkline}${' '.repeat(Math.max(0, W - sparklineVisibleLen - 2))}${B('║')}`
+          `  Health over the last ${heartbeatData.length} scans  ${coloredSparkline(heartbeatData, true)}`
         )
       } else {
-        console.log(
-          B('║') + chalk.dim('  (need more scans for heartbeat data)') + ' '.repeat(11) + B('║')
-        )
+        console.log('  Scan again later to see how health changes.')
       }
-
-      console.log(B(`╠${'═'.repeat(W)}╣`))
-
-      console.log(B(`╚${'═'.repeat(W)}╝`))
       console.log()
 
       // Show next steps suggestions

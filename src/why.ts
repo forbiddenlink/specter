@@ -233,19 +233,19 @@ async function getGitHistory(git: SimpleGit, relativePath: string): Promise<WhyR
   try {
     // Get creation info (first commit)
     try {
-      const firstCommit = await git.raw([
+      // git applies -1 before --reverse, so take the last (oldest) line instead
+      const additions = await git.raw([
         'log',
         '--diff-filter=A',
         '--follow',
         '--format=%aI|%an|%s',
-        '--reverse',
-        '-1',
         '--',
         relativePath,
       ])
 
-      if (firstCommit.trim()) {
-        const parts = firstCommit.trim().split('|')
+      const firstCommit = additions.trim().split('\n').at(-1)
+      if (firstCommit) {
+        const parts = firstCommit.split('|')
         if (parts.length >= 3 && parts[0] && parts[1]) {
           history.created = {
             date: parts[0],
@@ -373,10 +373,6 @@ function analyzeContextRelationships(
       }
     }
   }
-
-  // Limit to top results
-  context.importedBy = context.importedBy.slice(0, 5)
-  context.imports = context.imports.slice(0, 5)
 
   // Find related files (same directory or similar name pattern)
   const dirPath = path.dirname(relativePath)
@@ -647,7 +643,7 @@ export function formatWhy(result: WhyResult): string {
     lines.push(`   Created: ${date} by ${result.history.created.author}`)
     lines.push(`   "${result.history.created.message}"`)
   } else {
-    lines.push('   No git history available for creation.')
+    lines.push('   No commit found that created this file.')
   }
   lines.push('')
 

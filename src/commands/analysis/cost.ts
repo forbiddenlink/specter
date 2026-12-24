@@ -10,6 +10,7 @@ import { showNextSteps } from '../../cli-utils.js'
 import { analyzeCost, formatCost } from '../../cost.js'
 import { exportToPng, getRepoUrl, isPngExportAvailable } from '../../export-png.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner, showShareLinks } from '../types.js'
 
 export function register(program: Command): void {
@@ -26,7 +27,7 @@ export function register(program: Command): void {
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
 
-      const graph = await ensureGraph(rootDir, { json: options.json })
+      const graph = await ensureGraph(rootDir, { json: options.json, measured: true })
       if (!graph) return
 
       const spinner = options.json ? null : createSpinner('Calculating tech debt costs...')
@@ -47,7 +48,6 @@ export function register(program: Command): void {
             categories: result.categories,
             topFiles: result.topFiles,
             quickWins: result.quickWins,
-            estimatedSavings: result.estimatedSavings,
             hourlyRate: result.hourlyRate,
             currency: result.currency,
           })
@@ -77,45 +77,7 @@ export function register(program: Command): void {
           return
         }
 
-        console.log()
-        for (const line of output.split('\n')) {
-          if (line.includes('\u250F') || line.includes('\u2517') || line.includes('\u2503')) {
-            console.log(chalk.bold.cyan(`  ${line}`))
-          } else if (line.startsWith('Total Tech Debt:')) {
-            console.log(chalk.bold.red(`  ${line}`))
-          } else if (
-            line.startsWith('COST BREAKDOWN') ||
-            line.startsWith('TOP 5') ||
-            line.startsWith('QUICK WINS') ||
-            line.startsWith('RECOMMENDATIONS')
-          ) {
-            console.log(chalk.bold.white(`  ${line}`))
-          } else if (line.includes('\u{1F534}')) {
-            console.log(chalk.red(`  ${line}`))
-          } else if (line.includes('\u{1F7E0}')) {
-            console.log(chalk.hex('#FFA500')(`  ${line}`))
-          } else if (line.includes('\u{1F7E1}')) {
-            console.log(chalk.yellow(`  ${line}`))
-          } else if (line.includes('\u{1F7E2}')) {
-            console.log(chalk.green(`  ${line}`))
-          } else if (
-            line.includes('\u{1F3AF}') ||
-            line.includes('\u26A1') ||
-            line.includes('\u{1F4CA}') ||
-            line.includes('\u{1F4A1}')
-          ) {
-            console.log(chalk.cyan(`  ${line}`))
-          } else if (line.startsWith('\u2500')) {
-            console.log(chalk.dim(`  ${line}`))
-          } else if (line.includes('\u2192')) {
-            console.log(chalk.italic.yellow(`  ${line}`))
-          } else if (line.startsWith('Run with')) {
-            console.log(chalk.dim(`  ${line}`))
-          } else {
-            console.log(chalk.white(`  ${line}`))
-          }
-        }
-        console.log()
+        printReport(output)
 
         const suggestions = [
           { description: 'See which files drive the most cost', command: 'specter hotspots' },

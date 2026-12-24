@@ -6,7 +6,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { KnowledgeGraph } from '../src/graph/types.js'
+import { GRAPH_VERSION, type KnowledgeGraph } from '../src/graph/types.js'
 
 // Mock dependencies before importing
 vi.mock('../src/graph/persistence.js', () => ({
@@ -57,7 +57,7 @@ import { graphExists, loadGraph, loadMetadata, saveGraph } from '../src/graph/pe
 
 function createMockGraph(overrides: Partial<KnowledgeGraph> = {}): KnowledgeGraph {
   return {
-    version: '1.0.0',
+    version: GRAPH_VERSION,
     metadata: {
       scannedAt: new Date().toISOString(),
       scanDurationMs: 100,
@@ -181,7 +181,7 @@ describe('ensureGraph', () => {
     it('returns null when scan produces empty graph', async () => {
       vi.mocked(graphExists).mockResolvedValue(false)
       vi.mocked(buildKnowledgeGraph).mockResolvedValue({
-        graph: { version: '1.0.0', metadata: {} as any, nodes: {}, edges: [] },
+        graph: { version: GRAPH_VERSION, metadata: {} as any, nodes: {}, edges: [] },
         stats: {} as any,
       })
 

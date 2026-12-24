@@ -85,9 +85,6 @@ function buildDirTree(graph: KnowledgeGraph): DirStats {
       // Update stats
       current.files++
       current.lines += node.lineEnd || 0
-      if (node.complexity && node.complexity > current.maxComplexity) {
-        current.maxComplexity = node.complexity
-      }
     } else {
       // Count symbols
       const parts = node.filePath.split('/').filter((p) => p && p !== '.')
@@ -132,7 +129,7 @@ function generateBoxDiagram(root: DirStats, graph: KnowledgeGraph, _maxDepth: nu
   // Header box
   lines.push('')
   lines.push(`┌${'─'.repeat(50)}┐`)
-  lines.push(`│${centerText(`👻 ${name.toUpperCase()}`, 50)}│`)
+  lines.push(`│${centerText(`${name.toUpperCase()}`, 50)}│`)
   lines.push(
     '│' +
       centerText(
@@ -171,11 +168,11 @@ function generateBoxDiagram(root: DirStats, graph: KnowledgeGraph, _maxDepth: nu
 
   // Draw directory boxes
   const boxes = topDirs.map(([name, stats]) => {
-    const emoji = getDirectoryEmoji(name)
-    const complexity = stats.maxComplexity > 15 ? '🔥' : stats.maxComplexity > 10 ? '⚠️' : '✓'
+    const complexity =
+      stats.maxComplexity > 15 ? 'complex' : stats.maxComplexity > 10 ? 'medium' : 'ok'
     return [
       `┌${'─'.repeat(8)}┐`,
-      `│${centerText(emoji + name.slice(0, 4), 8)}│`,
+      `│${centerText(name.slice(0, 8), 8)}│`,
       `│${centerText(`${stats.files}f`, 8)}│`,
       `│${centerText(complexity, 8)}│`,
       `└${'─'.repeat(8)}┘`,
@@ -190,7 +187,7 @@ function generateBoxDiagram(root: DirStats, graph: KnowledgeGraph, _maxDepth: nu
 
   // Legend
   lines.push('')
-  lines.push('Legend: f=files  ✓=healthy  ⚠️=moderate  🔥=complex')
+  lines.push('f = files. Last row: the most complex function (medium over 10, complex over 15).')
 
   return lines.join('\n')
 }
@@ -212,12 +209,10 @@ function generateTreeDiagram(root: DirStats, graph: KnowledgeGraph, maxDepth: nu
     const prefix = isLast ? '└── ' : '├── '
     const childPrefix = isLast ? '    ' : '│   '
 
-    const emoji = getDirectoryEmoji(dirName)
-    const complexity = stats.maxComplexity > 15 ? ' 🔥' : stats.maxComplexity > 10 ? ' ⚠️' : ''
+    const complexity =
+      stats.maxComplexity > 15 ? ' complex' : stats.maxComplexity > 10 ? ' medium' : ''
 
-    lines.push(
-      `${prefix}${emoji} ${dirName}/ (${stats.files} files, ${stats.lines} lines)${complexity}`
-    )
+    lines.push(`${prefix}${dirName}/ (${stats.files} files, ${stats.lines} lines)${complexity}`)
 
     // Show children up to maxDepth
     if (maxDepth > 1) {
@@ -245,7 +240,7 @@ function generateCompactDiagram(root: DirStats, graph: KnowledgeGraph): string {
   const name = graph.metadata.rootDir.split('/').pop() || 'project'
 
   lines.push(
-    `📁 ${name}: ${graph.metadata.fileCount} files, ${graph.metadata.totalLines.toLocaleString()} LOC`
+    `${name}: ${graph.metadata.fileCount} files, ${graph.metadata.totalLines.toLocaleString()} LOC`
   )
   lines.push('')
 
@@ -257,10 +252,10 @@ function generateCompactDiagram(root: DirStats, graph: KnowledgeGraph): string {
 
   for (const [dirName, stats] of dirs) {
     const bar = '█'.repeat(Math.ceil(stats.files / 2))
-    const emoji = getDirectoryEmoji(dirName)
-    const complexity = stats.maxComplexity > 15 ? '🔥' : stats.maxComplexity > 10 ? '⚠️' : '  '
+    const complexity =
+      stats.maxComplexity > 15 ? ' complex' : stats.maxComplexity > 10 ? ' medium' : ''
     lines.push(
-      `${emoji} ${dirName.padEnd(maxNameLen)} ${bar.padEnd(20)} ${String(stats.files).padStart(3)}f ${complexity}`
+      `${dirName.padEnd(maxNameLen)} ${bar.padEnd(20)} ${String(stats.files).padStart(3)}f${complexity}`
     )
   }
 
@@ -300,47 +295,10 @@ function generateSummary(graph: KnowledgeGraph, root: DirStats): string {
 }
 
 function centerText(text: string, width: number): string {
-  const visibleLength = text.replace(/[\u{1F300}-\u{1F9FF}]/gu, '  ').length
-  const padding = Math.max(0, width - visibleLength)
+  const padding = Math.max(0, width - text.length)
   const leftPad = Math.floor(padding / 2)
   const rightPad = padding - leftPad
   return ' '.repeat(leftPad) + text + ' '.repeat(rightPad)
-}
-
-function getDirectoryEmoji(name: string): string {
-  const emojiMap: Record<string, string> = {
-    src: '📦',
-    lib: '📚',
-    test: '🧪',
-    tests: '🧪',
-    spec: '🧪',
-    docs: '📖',
-    config: '⚙️',
-    scripts: '📜',
-    bin: '🔧',
-    dist: '📤',
-    build: '🏗️',
-    public: '🌐',
-    static: '🖼️',
-    assets: '🎨',
-    components: '🧩',
-    utils: '🔨',
-    helpers: '🔨',
-    api: '🔌',
-    routes: '🛤️',
-    models: '📊',
-    services: '⚡',
-    hooks: '🪝',
-    store: '🗄️',
-    types: '📝',
-    graph: '🕸️',
-    analyzers: '🔬',
-    tools: '🛠️',
-    plugin: '🔌',
-    skills: '✨',
-    agents: '🤖',
-  }
-  return emojiMap[name.toLowerCase()] || '📁'
 }
 
 function guessDirectoryRole(name: string): string {

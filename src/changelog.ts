@@ -198,7 +198,7 @@ export function formatChangelog(
 
   // Header
   lines.push('')
-  lines.push('\u{1F4DD} CHANGELOG')
+  lines.push('CHANGELOG')
   lines.push('\u2500'.repeat(50))
   lines.push(`  ${result.dateRange.from} \u2192 ${result.dateRange.to}`)
   lines.push('')
@@ -220,7 +220,7 @@ export function formatChangelog(
   // Breaking Changes (if any)
   const breaking = result.entries.filter((e) => e.breaking)
   if (breaking.length > 0) {
-    lines.push('\u{1F6A8} BREAKING CHANGES')
+    lines.push('BREAKING CHANGES')
     for (const entry of breaking) {
       lines.push(`   \u2022 ${entry.message} (${entry.hash})`)
     }
@@ -230,7 +230,7 @@ export function formatChangelog(
   // Features
   const features = result.entries.filter((e) => e.type === 'feat')
   if (features.length > 0) {
-    lines.push('\u2728 NEW FEATURES')
+    lines.push('NEW FEATURES')
     for (const entry of features.slice(0, 10)) {
       const scope = entry.scope ? `[${entry.scope}] ` : ''
       lines.push(`   \u2022 ${scope}${entry.message}`)
@@ -244,7 +244,7 @@ export function formatChangelog(
   // Bug Fixes
   const fixes = result.entries.filter((e) => e.type === 'fix')
   if (fixes.length > 0) {
-    lines.push('\u{1F41B} BUG FIXES')
+    lines.push('BUG FIXES')
     for (const entry of fixes.slice(0, 10)) {
       const scope = entry.scope ? `[${entry.scope}] ` : ''
       lines.push(`   \u2022 ${scope}${entry.message}`)
@@ -258,7 +258,7 @@ export function formatChangelog(
   // Refactoring
   const refactors = result.entries.filter((e) => e.type === 'refactor')
   if (refactors.length > 0) {
-    lines.push('\u{1F527} REFACTORING')
+    lines.push('REFACTORING')
     for (const entry of refactors.slice(0, 5)) {
       lines.push(`   \u2022 ${entry.message}`)
     }
@@ -271,14 +271,14 @@ export function formatChangelog(
   // Other changes (grouped)
   const other = result.entries.filter((e) => ['docs', 'test', 'chore', 'other'].includes(e.type))
   if (other.length > 0) {
-    lines.push('\u{1F4E6} OTHER CHANGES')
+    lines.push('OTHER CHANGES')
     lines.push(`   ${other.length} documentation, test, and maintenance updates`)
     lines.push('')
   }
 
   // Contributors
   if (result.stats.contributors.length > 0) {
-    lines.push('\u{1F465} CONTRIBUTORS')
+    lines.push('CONTRIBUTORS')
     lines.push(`   ${result.stats.contributors.slice(0, 5).join(', ')}`)
     if (result.stats.contributors.length > 5) {
       lines.push(`   ... and ${result.stats.contributors.length - 5} others`)

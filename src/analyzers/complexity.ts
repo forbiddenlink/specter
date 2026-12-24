@@ -97,6 +97,34 @@ export function findComplexityHotspots(
   return hotspots.sort((a, b) => b.complexity - a.complexity).slice(0, limit)
 }
 
+const worstFunctionsByGraph = new WeakMap<
+  KnowledgeGraph,
+  Map<string, { complexity: number; name: string }>
+>()
+
+/**
+ * The most complex function in a file. A file node's own `complexity` is the sum of its
+ * functions, so limits meant for one function must use this instead.
+ */
+export function worstFunction(
+  graph: KnowledgeGraph,
+  filePath: string
+): { complexity: number; name: string } | undefined {
+  let byFile = worstFunctionsByGraph.get(graph)
+  if (!byFile) {
+    byFile = new Map()
+    for (const node of Object.values(graph.nodes)) {
+      if (node.type === 'file' || node.complexity === undefined) continue
+      const current = byFile.get(node.filePath)
+      if (!current || node.complexity > current.complexity) {
+        byFile.set(node.filePath, { complexity: node.complexity, name: node.name })
+      }
+    }
+    worstFunctionsByGraph.set(graph, byFile)
+  }
+  return byFile.get(filePath)
+}
+
 /**
  * Generate complexity report for a codebase
  */

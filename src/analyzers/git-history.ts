@@ -42,7 +42,11 @@ const NOISE_FILE =
 /**
  * Run the single git log call. Returns raw output for parseGitLog.
  */
-export async function readGitLog(git: SimpleGit, maxCommits: number): Promise<string> {
+export async function readGitLog(
+  git: SimpleGit,
+  maxCommits: number,
+  since?: string
+): Promise<string> {
   return git.raw([
     // Literal UTF-8 paths instead of "\303\251"-style quoting
     '-c',
@@ -53,9 +57,54 @@ export async function readGitLog(git: SimpleGit, maxCommits: number): Promise<st
     '--no-merges',
     '--no-renames',
     `--max-count=${maxCommits}`,
+    ...(since ? [`--since=${since}`] : []),
     `--format=${RECORD_SEP}%H${FIELD_SEP}%aN${FIELD_SEP}%aE${FIELD_SEP}%aI${FIELD_SEP}%s`,
     '--name-only',
   ])
+}
+
+export interface GitPerson {
+  name: string
+  email: string
+}
+
+/**
+ * Treat entries that share a name or an email as one person, so someone who commits
+ * from a laptop, from GitHub and with a noreply address is counted once. Returns a
+ * lookup from any recorded identity to the most used one.
+ */
+export function mergeIdentities(
+  people: Iterable<GitPerson>
+): (name: string, email: string) => GitPerson {
+  const parent = new Map<string, string>()
+  const find = (key: string): string => {
+    let root = key
+    while (parent.has(root) && parent.get(root) !== root) root = parent.get(root) ?? root
+    parent.set(key, root)
+    return root
+  }
+  const nameKey = (name: string) => `n:${name.trim().toLowerCase()}`
+  const emailKey = (email: string) => `e:${email.trim().toLowerCase()}`
+  const keyOf = (name: string, email: string) =>
+    find(email.trim() ? emailKey(email) : nameKey(name))
+
+  const uses = new Map<string, { person: GitPerson; count: number }>()
+  for (const { name, email } of people) {
+    if (name.trim() && email.trim()) parent.set(find(emailKey(email)), find(nameKey(name)))
+    const id = `${name}${FIELD_SEP}${email}`
+    const seen = uses.get(id)
+    if (seen) seen.count++
+    else uses.set(id, { person: { name, email }, count: 1 })
+  }
+
+  const best = new Map<string, { person: GitPerson; count: number }>()
+  for (const entry of uses.values()) {
+    const key = keyOf(entry.person.name, entry.person.email)
+    const current = best.get(key)
+    if (!current || entry.count > current.count) best.set(key, entry)
+  }
+
+  return (name, email) => best.get(keyOf(name, email))?.person ?? { name, email }
 }
 
 /**
@@ -80,7 +129,36 @@ export function parseGitLog(raw: string): MinedCommit[] {
     })
   }
 
+  const personFor = mergeIdentities(commits.map((c) => ({ name: c.author, email: c.email })))
+  for (const commit of commits) {
+    const person = personFor(commit.author, commit.email)
+    commit.author = person.name
+    commit.email = person.email
+  }
+
   return commits
+}
+
+/** Commits a scan reads. `specter backtest` uses the same number, so both report one rate */
+export const DEFAULT_HISTORY = 2000
+
+/**
+ * Commits in the history window with paths relative to the client's directory, newest
+ * first. Throws when that directory is not in a git repository.
+ */
+export async function mineCommits(
+  git: SimpleGit,
+  options: { maxCommits?: number; since?: string } = {}
+): Promise<MinedCommit[]> {
+  const prefix = (await git.raw(['rev-parse', '--show-prefix'])).trim()
+  const commits = parseGitLog(
+    await readGitLog(git, options.maxCommits ?? DEFAULT_HISTORY, options.since)
+  )
+  if (!prefix) return commits
+  return commits.map((c) => ({
+    ...c,
+    files: c.files.filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length)),
+  }))
 }
 
 /**
@@ -190,7 +268,7 @@ export function computeCoChange(
     for (const [other, shared] of partners) {
       const confidence = shared / total
       if (shared >= minShared && confidence >= minConfidence) {
-        kept.push({ file: other, shared, confidence: Math.round(confidence * 100) / 100 })
+        kept.push({ file: other, shared, total, confidence: Math.round(confidence * 100) / 100 })
       }
     }
 

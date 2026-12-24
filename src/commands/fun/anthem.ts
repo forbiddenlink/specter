@@ -6,8 +6,10 @@ import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
 import gradient from 'gradient-string'
+import { reportUnmeasured } from '../../auto-scan.js'
 import { getGraphStats } from '../../graph/builder.js'
 import { loadGraph } from '../../graph/persistence.js'
+import { healthScoreFromComplexity } from '../../health-score.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { createSpinner } from '../types.js'
 
@@ -357,13 +359,14 @@ export function register(program: Command): void {
         console.log(chalk.yellow('No graph found. Run `specter scan` first.'))
         return
       }
+      if (reportUnmeasured(graph)) return
 
       const spinner = options.json ? null : createSpinner('Composing your codebase anthem...')
       spinner?.start()
 
       const graphStats = getGraphStats(graph)
       const projectName = path.basename(rootDir)
-      const healthScore = Math.max(0, 100 - graphStats.avgComplexity * 5)
+      const healthScore = healthScoreFromComplexity(graphStats.avgComplexity)
       const contributorCount = countContributors(graph.nodes)
       const deadExportCount = countDeadExports(graph.nodes, graph.edges)
 

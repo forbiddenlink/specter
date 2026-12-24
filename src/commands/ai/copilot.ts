@@ -35,7 +35,7 @@ export function register(program: Command): void {
 Examples:
   $ specter copilot
   $ specter copilot --focus refactoring
-  $ specter copilot --json | jq '.suggestions[] | select(.priority=="critical")'
+  $ specter copilot --json | jq '.data.suggestions[] | select(.priority=="critical")'
   
 This command generates structured suggestions that GitHub Copilot can easily parse and act on.
 Use the output to guide your refactoring, testing, and documentation efforts.
@@ -159,12 +159,11 @@ Use the output to guide your refactoring, testing, and documentation efforts.
 
       // Pretty output
       console.log()
-      console.log(chalk.bold.cyan('🤖 COPILOT-READY SUGGESTIONS'))
-      console.log(chalk.dim('='.repeat(80)))
+      console.log(chalk.bold.cyan('Copilot-ready suggestions'))
       console.log()
 
       if (filtered.length === 0) {
-        console.log(chalk.green('  ✨ No critical suggestions! Your codebase looks healthy.'))
+        console.log(chalk.green('  No critical suggestions! Your codebase looks healthy.'))
         console.log()
         return
       }
@@ -186,16 +185,7 @@ Use the output to guide your refactoring, testing, and documentation efforts.
         }
         const priorityBadge = priorityColors[s.priority](`[${s.priority.toUpperCase()}]`)
 
-        // Type emoji
-        const typeEmoji = {
-          refactor: '🔧',
-          test: '🧪',
-          document: '📝',
-          security: '🔒',
-          performance: '⚡',
-        }
-
-        console.log(`${priorityBadge} ${typeEmoji[s.type]} ${chalk.bold(s.file)}`)
+        console.log(`${priorityBadge} ${chalk.bold(s.file)}`)
         console.log(chalk.dim(`   Issue: ${s.issue}`))
         console.log(chalk.green(`   ✓ ${s.suggestion}`))
 
@@ -205,23 +195,22 @@ Use the output to guide your refactoring, testing, and documentation efforts.
 
         if (s.aiPrompt) {
           console.log()
-          console.log(chalk.dim('   💬 Suggested Copilot Prompt:'))
+          console.log(chalk.dim('   Suggested Copilot Prompt:'))
           console.log(chalk.italic(`   "${s.aiPrompt}"`))
         }
 
         console.log()
       }
 
-      console.log(chalk.dim('='.repeat(80)))
       console.log()
-      console.log(chalk.bold('📋 QUICK ACTIONS:'))
+      console.log(chalk.bold('Quick actions'))
       console.log()
       console.log(chalk.cyan('  • Copy a prompt above and paste it into GitHub Copilot'))
       console.log(chalk.cyan('  • Run the suggested Specter commands for more details'))
       console.log(chalk.cyan('  • Use --json flag to integrate with your toolchain'))
       console.log()
       console.log(
-        chalk.dim('  💡 Pro tip: Use --focus to filter by type (refactoring, testing, etc.)')
+        chalk.dim('  Pro tip: Use --focus to filter by type (refactoring, testing, etc.)')
       )
       console.log()
     })

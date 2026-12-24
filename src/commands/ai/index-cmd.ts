@@ -17,41 +17,12 @@ import type { KnowledgeGraph } from '../../graph/types.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { createSpinner } from '../types.js'
 
-function printBanner(): void {
-  console.log()
-  console.log(chalk.bold.magenta('  ╔═══════════════════════════════════════════╗'))
-  console.log(
-    chalk.bold.magenta('  ║') +
-      chalk.bold.white('      🧠 BUILDING SEMANTIC INDEX...         ') +
-      chalk.bold.magenta('║')
-  )
-  console.log(chalk.bold.magenta('  ╚═══════════════════════════════════════════╝'))
-  console.log()
-}
-
 function printIndexSummary(index: EmbeddingIndex, duration: number): void {
   console.log()
-  console.log(chalk.bold('┌─────────────────────────────────────────────┐'))
-  console.log(
-    chalk.bold('│') + chalk.cyan('  🧠 EMBEDDING INDEX READY'.padEnd(44)) + chalk.bold('│')
-  )
-  console.log(chalk.bold('├─────────────────────────────────────────────┤'))
-  console.log(
-    chalk.bold('│') +
-      `  📦 Chunks:      ${chalk.cyan(String(index.chunkCount).padStart(6))}`.padEnd(50) +
-      chalk.bold('│')
-  )
-  console.log(
-    chalk.bold('│') +
-      `  📚 Vocabulary:  ${chalk.cyan(String(index.vocabularySize).padStart(6))}`.padEnd(50) +
-      chalk.bold('│')
-  )
-  console.log(
-    chalk.bold('│') +
-      `  ⏱️  Built in:    ${chalk.cyan(String(duration).padStart(4))}ms`.padEnd(49) +
-      chalk.bold('│')
-  )
-  console.log(chalk.bold('└─────────────────────────────────────────────┘'))
+  console.log(chalk.bold('  Index ready'))
+  console.log(`  Chunks      ${index.chunkCount.toLocaleString()}`)
+  console.log(`  Vocabulary  ${index.vocabularySize.toLocaleString()}`)
+  console.log(`  Built in    ${duration}ms`)
   console.log()
   console.log(chalk.dim('  Use `specter search "query"` for semantic search'))
   console.log()
@@ -153,8 +124,6 @@ export function register(program: Command): void {
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
       const isJson = options.json
-
-      if (!isJson) printBanner()
 
       const spinner = isJson ? null : createSpinner('Loading knowledge graph...')
       spinner?.start()

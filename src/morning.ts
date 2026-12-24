@@ -6,13 +6,15 @@
  */
 
 import { simpleGit } from 'simple-git'
+import { hasMeasuredCode } from './graph/languages.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { codebaseHealthScore } from './health-score.js'
 import {
   analyzeHotFiles,
-  calculateHealthScore,
   fetchRecentActivity,
   generateAlerts,
   generateFocusItems,
+  summarizeHealth,
 } from './morning-helpers.js'
 
 export interface MorningBriefing {
@@ -20,7 +22,8 @@ export interface MorningBriefing {
   date: string
   greeting: string
   health: {
-    score: number
+    /** Null when nothing in the scan can be measured for complexity */
+    score: number | null
     trend: 'improving' | 'stable' | 'declining'
     summary: string
   }
@@ -73,7 +76,8 @@ export async function generateMorning(
 
   // Calculate health
   const nodes = Object.values(graph.nodes)
-  const healthResult = calculateHealthScore(nodes)
+  const measured = hasMeasuredCode(graph)
+  const healthResult = summarizeHealth(nodes, codebaseHealthScore(graph))
 
   // Generate alerts and focus items
   const alerts = generateAlerts(
@@ -92,9 +96,11 @@ export async function generateMorning(
     date: dateStr,
     greeting,
     health: {
-      score: healthResult.score,
+      score: measured ? healthResult.score : null,
       trend: healthResult.trend,
-      summary: healthResult.summary,
+      summary: measured
+        ? healthResult.summary
+        : 'Not measured. Complexity is read in TypeScript and JavaScript only.',
     },
     recentActivity,
     hotFiles,
@@ -118,14 +124,14 @@ export function formatMorning(briefing: MorningBriefing): string {
   lines.push('')
 
   // Health
-  const healthEmoji = briefing.health.score >= 70 ? '💚' : briefing.health.score >= 40 ? '💛' : '❤️'
-  const healthBar =
-    '█'.repeat(Math.floor(briefing.health.score / 10)) +
-    '░'.repeat(10 - Math.floor(briefing.health.score / 10))
-
   lines.push('CODEBASE HEALTH')
   lines.push('─'.repeat(50))
-  lines.push(`  ${healthEmoji} ${healthBar} ${briefing.health.score}%`)
+  const { score } = briefing.health
+  if (score !== null) {
+    const healthEmoji = score >= 70 ? '💚' : score >= 40 ? '💛' : '❤️'
+    const filled = Math.floor(score / 10)
+    lines.push(`  ${healthEmoji} ${'█'.repeat(filled)}${'░'.repeat(10 - filled)} ${score}%`)
+  }
   lines.push(`  ${briefing.health.summary}`)
   lines.push('')
 

@@ -5,6 +5,7 @@
 import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
+import { reportUnmeasured } from '../../auto-scan.js'
 import { formatDemoSteps, runDemo } from '../../demo.js'
 import { buildKnowledgeGraph } from '../../graph/builder.js'
 import { graphExists, loadGraph, saveGraph } from '../../graph/persistence.js'
@@ -50,6 +51,8 @@ export function register(program: Command): void {
         console.error(chalk.red('Failed to load knowledge graph'))
         process.exit(1)
       }
+
+      if (reportUnmeasured(graph)) return
 
       // Parse steps
       const steps = options.steps.split(',').map((s: string) => s.trim())

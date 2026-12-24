@@ -11,11 +11,6 @@ export interface BadgeColor {
   shields: string
 }
 
-/** Same formula as `specter health`. */
-export function healthScoreFromComplexity(averageComplexity: number): number {
-  return Math.max(0, 100 - averageComplexity * 5)
-}
-
 /** Bands: 80+ green and 60+ yellow match `specter health`; below 40 is red, 40-59 orange. */
 export function badgeColorForScore(score: number): BadgeColor {
   if (score >= 80) return { name: 'green', hex: '#4c1', shields: 'brightgreen' }

@@ -6,11 +6,18 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { formatHotspots, type Hotspot, type HotspotsResult } from '../src/hotspots.js'
+import {
+  formatHotspots,
+  type Hotspot,
+  type HotspotsResult,
+  normalizeToPercentile,
+} from '../src/hotspots.js'
 
 function hotspot(overrides: Partial<Hotspot> = {}): Hotspot {
   return {
     file: 'src/danger.ts',
+    rawComplexity: 42,
+    commits: 7,
     complexity: 90,
     churn: 80,
     churnRate: 3,
@@ -26,7 +33,7 @@ function result(overrides: Partial<HotspotsResult> = {}): HotspotsResult {
   const hs = overrides.hotspots ?? [hotspot()]
   return {
     hotspots: hs,
-    summary: { criticalCount: 1, highCount: 0, totalDebtHours: 60 },
+    summary: { criticalCount: 1, highCount: 0 },
     quadrants: {
       highComplexityHighChurn: hs,
       highComplexityLowChurn: [],
@@ -43,27 +50,28 @@ function result(overrides: Partial<HotspotsResult> = {}): HotspotsResult {
 }
 
 describe('formatHotspots', () => {
-  it('renders the header, time range, and quadrant analysis', () => {
+  it('lists each file with its real complexity and commit count', () => {
     const out = formatHotspots(result())
-    expect(out).toContain('HOTSPOT ANALYSIS')
-    expect(out).toContain('weeks)')
-    expect(out).toContain('QUADRANT ANALYSIS')
-    expect(out).toContain('DANGER ZONE (high complexity + high churn): 1 files')
+    expect(out).toContain('85/100  src/danger.ts')
+    expect(out).toContain('total complexity 42, 7 commits, by alice, bob')
   })
 
-  it('renders the top hotspots list with priority and score', () => {
-    const out = formatHotspots(result())
-    expect(out).toContain('TOP HOTSPOTS')
-    expect(out).toContain('CRITICAL')
-    expect(out).toContain('src/danger.ts')
-    expect(out).toContain('85/100')
-    expect(out).toContain('Contributors: alice, bob')
+  it('gives no invented effort numbers', () => {
+    expect(formatHotspots(result())).not.toMatch(/hours|ROI|sprint/i)
   })
 
-  it('surfaces a danger-zone recommendation and debt total', () => {
-    const out = formatHotspots(result())
-    expect(out).toContain('RECOMMENDATIONS')
-    expect(out).toContain('DANGER ZONE need immediate attention')
-    expect(out).toContain('60 hours')
+  it('says so when nothing changed', () => {
+    expect(formatHotspots(result({ hotspots: [] }))).toContain('No complex file changed')
+  })
+})
+
+describe('normalizeToPercentile', () => {
+  it('keeps an unchanged file at zero even when most files are unchanged', () => {
+    expect(normalizeToPercentile([0, 0, 0, 0, 5], 0)).toBe(0)
+  })
+
+  it('ranks among the changed files only', () => {
+    expect(normalizeToPercentile([0, 0, 1, 2, 3, 4], 2)).toBe(50)
+    expect(normalizeToPercentile([0, 0, 1, 2, 3, 4], 4)).toBe(100)
   })
 })

@@ -85,7 +85,7 @@ export async function askQuestion(
     // Check if Copilot CLI is installed
     if (!checkCopilotCLI()) {
       spinner.fail('GitHub Copilot CLI not found')
-      console.log(chalk.yellow('\n⚠️  GitHub Copilot CLI is required for this command.'))
+      console.log(chalk.yellow('\nGitHub Copilot CLI is required for this command.'))
       console.log(chalk.white('Install it with:'))
       console.log(chalk.cyan('  npm install -g @github/copilot\n'))
       process.exit(1)
@@ -116,17 +116,17 @@ export async function askQuestion(
       if (result.status !== 0) throw new Error(result.stderr || 'Copilot failed')
 
       spinner.succeed('Answer ready')
-      console.log(`\n${chalk.bold.cyan('🤖 GitHub Copilot says:\n')}`)
+      console.log(`\n${chalk.bold.cyan('GitHub Copilot says:\n')}`)
       console.log(result.stdout)
 
       if (options.verbose && specterContext) {
-        console.log(chalk.dim('\n📊 Context used:'))
+        console.log(chalk.dim('\nContext used:'))
         console.log(chalk.dim(specterContext))
       }
     } catch (_error) {
       // If copilot fails, provide a helpful response with our data
       spinner.warn('Copilot unavailable, using Specter analysis')
-      console.log(`\n${chalk.bold.cyan('📊 Based on Specter analysis:\n')}`)
+      console.log(`\n${chalk.bold.cyan('Based on Specter analysis:\n')}`)
 
       if (specterContext) {
         console.log(specterContext)

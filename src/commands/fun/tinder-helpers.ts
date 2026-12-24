@@ -9,7 +9,7 @@ export interface TinderData {
   hotspotCount: number
   langPercent: number
   primaryLang: string
-  busFactorValue: number
+  busFactorValue: number | null
   hasGitHistory: boolean
   hasHelpers: boolean
   hasUtils: boolean
@@ -89,7 +89,7 @@ export function generateGreenFlags(data: TinderData): string[] {
   }
 
   // Bus factor
-  if (data.busFactorValue >= 3) {
+  if (data.busFactorValue !== null && data.busFactorValue >= 3) {
     flags.push(`Bus factor ${data.busFactorValue.toFixed(1)} (team player)`)
   }
 
@@ -116,7 +116,7 @@ export function generateRedFlags(data: TinderData): string[] {
   }
 
   // Team knowledge
-  if (data.busFactorValue < 2) {
+  if (data.busFactorValue !== null && data.busFactorValue < 2) {
     flags.push(`Bus factor ${data.busFactorValue.toFixed(1)} (attachment issues)`)
   }
 

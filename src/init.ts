@@ -9,7 +9,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import readline from 'node:readline'
 import { buildKnowledgeGraph, getGraphStats } from './graph/builder.js'
+import { hasMeasuredCode } from './graph/languages.js'
 import { graphExists, saveGraph } from './graph/persistence.js'
+import { healthScoreFromComplexity } from './health-score.js'
 import type { PersonalityMode } from './personality/types.js'
 
 export interface InitOptions {
@@ -103,15 +105,7 @@ export function formatInitWelcome(): string {
   const lines: string[] = []
 
   lines.push('')
-  lines.push('  .--.         .--.        ')
-  lines.push(' /    \\  👻  /    \\       ')
-  lines.push('|      |     |      |      ')
-  lines.push(' \\    /       \\    /      ')
-  lines.push("  '--'         '--'        ")
-  lines.push('')
   lines.push('  Welcome to Specter!')
-  lines.push('')
-  lines.push("  Let's set up your codebase for haunting...")
   lines.push('')
 
   return lines.join('\n')
@@ -124,12 +118,6 @@ export function formatInitComplete(result: InitResult, rootDir: string): string 
   const lines: string[] = []
   const projectName = path.basename(rootDir)
 
-  lines.push('')
-  lines.push('  .--.         .--.        ')
-  lines.push(' /    \\  ✨  /    \\       ')
-  lines.push('|      |     |      |      ')
-  lines.push(' \\    /       \\    /      ')
-  lines.push("  '--'         '--'        ")
   lines.push('')
   lines.push('  Specter initialized!')
   lines.push('')
@@ -253,7 +241,7 @@ npx specter precommit
 async function runInitialScan(
   rootDir: string,
   onProgress?: (phase: string, completed: number, total: number) => void
-): Promise<{ fileCount: number; nodeCount: number; healthScore: number }> {
+): Promise<{ fileCount: number; nodeCount: number; healthScore?: number }> {
   const result = await buildKnowledgeGraph({
     rootDir,
     includeGitHistory: true,
@@ -263,12 +251,12 @@ async function runInitialScan(
   await saveGraph(result.graph, rootDir)
 
   const stats = getGraphStats(result.graph)
-  const healthScore = Math.max(0, 100 - stats.avgComplexity * 5)
+  const healthScore = healthScoreFromComplexity(stats.avgComplexity)
 
   return {
     fileCount: stats.fileCount,
     nodeCount: stats.nodeCount - stats.fileCount,
-    healthScore: Math.round(healthScore),
+    healthScore: hasMeasuredCode(result.graph) ? healthScore : undefined,
   }
 }
 
