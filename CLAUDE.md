@@ -9,7 +9,7 @@ knowledge graph from source + git history and exposes it as CLI commands and MCP
 ## Stack
 
 - TypeScript (strict, `NodeNext` module resolution), compiled with `tsc` (no bundler).
-- Node >=20. Package manager: pnpm (`packageManager: pnpm@10.34.5`, pnpm-lock.yaml present).
+- Node >=22.13. Package manager: pnpm (`packageManager: pnpm@10.34.5`, pnpm-lock.yaml present).
 - Vitest 4 (jsdom + React Testing Library for dashboard UI), Biome 2 for lint/format, Husky +
   lint-staged for pre-commit, Typedoc for API docs.
 - Fastify (dashboard server), `@modelcontextprotocol/sdk` (MCP server), `@anthropic-ai/sdk`,
