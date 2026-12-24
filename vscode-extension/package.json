@@ -6,11 +6,15 @@
   "publisher": "specter",
   "repository": {
     "type": "git",
-    "url": "https://github.com/specter-cli/specter"
+    "url": "https://github.com/forbiddenlink/specter"
+  },
+  "bugs": {
+    "url": "https://github.com/forbiddenlink/specter/issues"
   },
   "engines": {
     "vscode": "^1.85.0"
   },
+  "license": "MIT",
   "categories": [
     "Other"
   ],
@@ -37,15 +41,11 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "lint": "eslint src --ext ts"
+    "watch": "tsc -watch -p ./"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
-    "@types/vscode": "1.146.0",
-    "@typescript-eslint/eslint-plugin": "8.74.0",
-    "@typescript-eslint/parser": "8.74.0",
-    "eslint": "10.15.0",
+    "@types/vscode": "1.85.0",
     "typescript": "7.0.2"
   }
 }

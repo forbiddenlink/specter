@@ -1,4 +1,6 @@
 import { exec } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import * as vscode from 'vscode'
 
@@ -31,17 +33,26 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push({ dispose: () => clearInterval(interval) })
 }
 
-async function runSpecterCommand(command: string): Promise<string> {
+// Specter allows one scan at a time, so commands wait for each other
+let lastCommand: Promise<unknown> = Promise.resolve()
+
+function runSpecterCommand(command: string): Promise<string> {
+  const result = lastCommand.then(() => execSpecter(command))
+  lastCommand = result.catch(() => undefined)
+  return result
+}
+
+async function execSpecter(command: string): Promise<string> {
   const workspaceFolder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   if (!workspaceFolder) {
     throw new Error('No workspace folder open')
   }
 
   try {
-    const { stdout } = await execAsync(`specter ${command}`, {
+    const { stdout, stderr } = await execAsync(`specter ${command}`, {
       cwd: workspaceFolder,
     })
-    return stdout
+    return command.endsWith('--json') ? stdout : stdout + stderr
   } catch (error: unknown) {
     const err = error as { stderr?: string; message?: string }
     throw new Error(err.stderr || err.message || 'Unknown error')
@@ -50,6 +61,10 @@ async function runSpecterCommand(command: string): Promise<string> {
 
 async function updateStatusBar() {
   try {
+    // Without a graph, the health command would scan the whole project unasked
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
+    if (!folder || !existsSync(join(folder, '.specter', 'graph.json'))) throw new Error('No scan')
+
     const output = await runSpecterCommand('health --json')
     const score: unknown = JSON.parse(output).data?.healthScore
     if (typeof score !== 'number') throw new Error('No health score')
