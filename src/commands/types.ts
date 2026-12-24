@@ -24,6 +24,15 @@ export function createSpinner(text: string): Ora {
   })
   if (!process.stdout.isTTY) {
     console.log(text)
+    // A silent spinner also swallows the reason a command stopped, so CI and
+    // editors would see an exit code with no explanation. stderr keeps stdout clean.
+    const report = (message?: string): Ora => {
+      if (message) console.error(message)
+      return spinner
+    }
+    spinner.fail = report
+    spinner.warn = report
+    spinner.info = report
   }
   return spinner
 }

@@ -1,14 +1,19 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs'
 import chalk from 'chalk'
 import { Command } from 'commander'
 import { analyzeCodebase, type CodebaseStats } from './analyzer.js'
+
+const { version } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+) as { version: string }
 
 const program = new Command()
 
 program
   .name('specter-roast')
   .description('Get a brutally honest roast of your codebase')
-  .version('1.0.0')
+  .version(version)
   .argument('[directory]', 'Directory to analyze', '.')
   .option('--json', 'Output as JSON')
   .option('--mild', 'Be a little gentler')
@@ -17,7 +22,7 @@ program
     async (directory: string, options: { json?: boolean; mild?: boolean; savage?: boolean }) => {
       const rootDir = directory
 
-      console.log(chalk.dim('\nScanning codebase...'))
+      if (!options.json) console.log(chalk.dim('\nScanning codebase...'))
       const stats = analyzeCodebase(rootDir)
 
       if (options.json) {

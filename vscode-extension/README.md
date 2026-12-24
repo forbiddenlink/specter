@@ -11,7 +11,7 @@ Code health and change risk in VS Code, from your code and git history.
 ## Requirements
 
 - [Specter CLI](https://github.com/forbiddenlink/specter) must be installed: `npm install -g @purplegumdropz/specter`
-- A `.specter` file in your workspace root (the extension activates when this is present)
+- Run **Specter: Scan Codebase** once. After that, the extension starts by itself in projects that have a `.specter` folder
 
 ## Commands
 
@@ -24,7 +24,7 @@ Code health and change risk in VS Code, from your code and git history.
 ## Status Bar
 
 The status bar shows your current health score:
-- Green background: Health >= 75
+- No color: Health 75 or higher
 - Yellow background: Health 50-74
 - Red background: Health < 50
 
