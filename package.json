@@ -1,6 +1,6 @@
 {
   "name": "@purplegumdropz/specter",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "mcpName": "io.github.forbiddenlink/specter",
   "description": "Change-risk briefs for coding agents and developers. Reads git history to show which files usually change together, and measures how often it was right.",
   "type": "module",
