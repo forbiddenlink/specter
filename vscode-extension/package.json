@@ -1,7 +1,7 @@
 {
   "name": "specter-vscode",
   "displayName": "Specter",
-  "description": "Give your codebase a voice",
+  "description": "Code health and change risk from your code and git history",
   "version": "0.1.0",
   "publisher": "specter",
   "repository": {
