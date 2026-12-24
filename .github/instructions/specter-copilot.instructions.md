@@ -75,8 +75,8 @@ specter ask "How should I refactor X?"
 **Use `--json` for structured data:**
 ```bash
 # Copilot can extract specific information
-specter health --json | jq '.healthScore'
-specter hotspots --json | jq '.hotspots[0].file'
+specter health --json | jq '.data.healthScore'
+specter hotspots --json | jq '.data.hotspots[0].file'
 ```
 
 **Use personality modes for different contexts:**
@@ -159,7 +159,7 @@ specter get-file-relationships src/api.ts
 ### 1. Chain Commands
 ```bash
 # Find hotspots, then get AI suggestions for top issue
-specter hotspots --limit 1 --json | jq -r '.hotspots[0].file' | xargs specter fix
+specter hotspots --limit 1 --json | jq -r '.data.hotspots[0].file' | xargs specter fix
 ```
 
 ### 2. Use Aliases for Speed
@@ -239,7 +239,7 @@ specter hotspots --limit 10
 specter health --quiet
 
 # Use JSON and filter
-specter health --json | jq '.healthScore'
+specter health --json | jq '.data.healthScore'
 ```
 
 ## 📖 Further Reading
