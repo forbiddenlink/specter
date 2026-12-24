@@ -8,7 +8,7 @@ import { ensureGraph } from '../../auto-scan.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { analyzeHotspots, formatHotspots } from '../../hotspots.js'
 import { outputJson } from '../../json-output.js'
-import { colorizeOutput, printFormatted } from '../../tools/output-formatter.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -37,8 +37,11 @@ Examples:
         : createSpinner('Analyzing complexity x churn hotspots...')
       spinner?.start()
 
-      const graph = await ensureGraph(rootDir, { json: options.json })
-      if (!graph) return
+      const graph = await ensureGraph(rootDir, { json: options.json, measured: true })
+      if (!graph) {
+        spinner?.stop()
+        return
+      }
 
       const result = await analyzeHotspots(rootDir, graph, {
         since: options.since,
@@ -57,9 +60,7 @@ Examples:
         return
       }
 
-      const output = formatHotspots(result)
-      const lines = colorizeOutput(output.split('\n'))
-      printFormatted(lines)
+      printReport(formatHotspots(result))
 
       // Show next steps suggestions
       if (!options.json) {

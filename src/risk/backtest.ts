@@ -13,6 +13,7 @@
  */
 
 import type { MinedCommit } from '../analyzers/git-history.js'
+import { isUnparsedSource } from '../graph/languages.js'
 
 export interface ThresholdSetting {
   minShared: number
@@ -36,6 +37,8 @@ export interface BacktestRow extends ThresholdSetting {
 export interface BacktestOptions {
   /** Most recent commits evaluated (older ones only train) */
   evalCommits?: number
+  /** Drop this many of the newest usable commits first, to evaluate an older window */
+  skipNewest?: number
   maxFilesPerCommit?: number
   /** Partners shown per file, as in the brief */
   topK?: number
@@ -79,9 +82,8 @@ export interface CalibrationOptions {
  * The floor is `minPrecision`, raised to the baseline's precision when the
  * baseline has enough predictions. Returns undefined when no row qualifies.
  *
- * Repos differ: across five measured histories the same fixed setting ranged from
- * 22% to 51% precision, while the best per-repo setting reached 40%+ in each repo
- * that had enough multi-file history.
+ * The winner's precision is optimistic on the rows it was picked from. Report the
+ * rate from other commits instead: see calibrateCoChange.
  */
 export function pickCalibratedSetting(
   rows: BacktestRow[],
@@ -102,8 +104,57 @@ export function pickCalibratedSetting(
     .sort((a, b) => b.coverage - a.coverage || b.precision - a.precision)[0]
 }
 
+export interface CoChangeCalibration {
+  /** The setting the brief uses in this repo */
+  setting: ThresholdSetting
+  /** False when no setting qualified and `setting` is the default */
+  calibrated: boolean
+  /** Every setting scored on the newest commits */
+  rows: BacktestRow[]
+  /** `setting` scored on the newest commits, which played no part in choosing it */
+  heldOut: BacktestRow
+}
+
+/**
+ * Choose a setting on older commits, then score it on the newest ones. The two windows
+ * do not overlap, so the reported precision is not inflated by the choice.
+ */
+export function calibrateCoChange(
+  commitsNewestFirst: MinedCommit[],
+  baseline: ThresholdSetting,
+  options: Pick<BacktestOptions, 'evalCommits'> = {}
+): CoChangeCalibration | undefined {
+  const usable = usableCommits(commitsNewestFirst).length
+  const evalCommits = Math.min(options.evalCommits ?? 300, Math.floor(usable / 2))
+  if (evalCommits < 1) return undefined
+
+  const window = { evalCommits, settings: CALIBRATION_SETTINGS }
+  const older = runCoChangeBacktest(commitsNewestFirst, { ...window, skipNewest: evalCommits })
+  const rows = runCoChangeBacktest(commitsNewestFirst, window)
+  const picked = pickCalibratedSetting(older, { baseline })
+  const { minShared, minConfidence } = picked ?? baseline
+  const heldOut = rows.find((r) => r.minShared === minShared && r.minConfidence === minConfidence)
+  if (!heldOut) return undefined
+  return { setting: { minShared, minConfidence }, calibrated: picked !== undefined, rows, heldOut }
+}
+
 const SOURCE = /\.(m|c)?(t|j)sx?$/
 const NOT_SOURCE = /(^|\/)(node_modules|dist|build|\.next)\/|\.d\.ts$|\.(test|spec)\./
+
+const isSourceFile = (f: string): boolean =>
+  (SOURCE.test(f) && !NOT_SOURCE.test(f)) || isUnparsedSource(f)
+
+/** Source files per commit, oldest first, without empty and bulk commits */
+function usableCommits(
+  commitsNewestFirst: MinedCommit[],
+  isSource: (file: string) => boolean = isSourceFile,
+  maxFilesPerCommit = 30
+): string[][] {
+  return [...commitsNewestFirst]
+    .reverse()
+    .map((c) => [...new Set(c.files.filter(isSource))])
+    .filter((files) => files.length > 0 && files.length <= maxFilesPerCommit)
+}
 
 export function runCoChangeBacktest(
   commitsNewestFirst: MinedCommit[],
@@ -111,17 +162,15 @@ export function runCoChangeBacktest(
 ): BacktestRow[] {
   const {
     evalCommits = 300,
-    maxFilesPerCommit = 30,
+    skipNewest = 0,
+    maxFilesPerCommit,
     topK = 3,
     settings = DEFAULT_BACKTEST_SETTINGS,
-    isSource = (f: string) => SOURCE.test(f) && !NOT_SOURCE.test(f),
+    isSource,
   } = options
 
-  const chronological = [...commitsNewestFirst]
-    .reverse()
-    .map((c) => [...new Set(c.files.filter(isSource))])
-    .filter((files) => files.length > 0 && files.length <= maxFilesPerCommit)
-
+  const usable = usableCommits(commitsNewestFirst, isSource, maxFilesPerCommit)
+  const chronological = usable.slice(0, Math.max(0, usable.length - skipNewest))
   const evalStart = Math.max(0, chronological.length - evalCommits)
   const commitCount = new Map<string, number>()
   const pairCount = new Map<string, Map<string, number>>()

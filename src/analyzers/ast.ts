@@ -7,7 +7,16 @@
 
 import path from 'node:path'
 import fg from 'fast-glob'
-import { type Node, Project, type SourceFile, SyntaxKind } from 'ts-morph'
+import {
+  type ArrowFunction,
+  type FunctionExpression,
+  type MethodDeclaration,
+  Node,
+  Project,
+  type PropertyAssignment,
+  type SourceFile,
+  SyntaxKind,
+} from 'ts-morph'
 import type { ClassNode, FileNode, FunctionNode, GraphNode, NodeType } from '../graph/types.js'
 
 /**
@@ -62,18 +71,100 @@ function calculateComplexity(node: Node): number {
       case SyntaxKind.ConditionalType:
         complexity++
         break
-      case SyntaxKind.BinaryExpression: {
-        const text = descendant.getText()
-        if (text.includes('&&') || text.includes('||') || text.includes('??')) {
-          complexity++
-        }
+      // Each operator token once: a parent expression's text also contains its children's
+      case SyntaxKind.AmpersandAmpersandToken:
+      case SyntaxKind.BarBarToken:
+      case SyntaxKind.QuestionQuestionToken:
+        complexity++
         break
-      }
     }
   })
 
   return complexity
 }
+
+type FunctionValue = ArrowFunction | FunctionExpression | MethodDeclaration
+
+/**
+ * The function a declaration holds: `const f = () => {}`, `const f = function () {}`, or
+ * either one passed first to a plain call, as in `memo(() => {})` or `debounce(() => {})`.
+ * A method call such as `list.map(() => {})` holds its result, not the function.
+ */
+function functionValue(
+  initializer: Node | undefined
+): ArrowFunction | FunctionExpression | undefined {
+  if (!initializer) return undefined
+  if (Node.isArrowFunction(initializer) || Node.isFunctionExpression(initializer)) {
+    return initializer
+  }
+  if (Node.isCallExpression(initializer)) {
+    const callee = initializer.getExpression()
+    if (Node.isIdentifier(callee) || callee.getText().startsWith('React.')) {
+      return functionValue(initializer.getArguments()[0])
+    }
+  }
+  return undefined
+}
+
+/** Functions held in an object, such as `perform` in `register({ perform: () => {} })` */
+function objectFunctions(
+  initializer: Node | undefined
+): Array<{ member: PropertyAssignment | MethodDeclaration; held: FunctionValue }> {
+  const found: ReturnType<typeof objectFunctions> = []
+  const visit = (node: Node): void => {
+    if (Node.isMethodDeclaration(node)) {
+      found.push({ member: node, held: node })
+      return
+    }
+    if (Node.isPropertyAssignment(node)) {
+      const held = functionValue(node.getInitializer())
+      if (held) {
+        found.push({ member: node, held })
+        return
+      }
+    }
+    // Code inside another function or class is not a member of this object
+    if (
+      Node.isArrowFunction(node) ||
+      Node.isFunctionExpression(node) ||
+      Node.isClassExpression(node)
+    ) {
+      return
+    }
+    node.forEachChild(visit)
+  }
+  if (initializer) visit(initializer)
+  return found
+}
+
+function functionValueNode(
+  filePath: string,
+  name: string,
+  declaration: Node,
+  value: FunctionValue,
+  exported: boolean,
+  documentation: string | undefined
+): FunctionNode {
+  const lineStart = declaration.getStartLineNumber()
+  return {
+    id: createNodeId(filePath, name, 'function', lineStart),
+    type: 'function',
+    name,
+    filePath,
+    lineStart,
+    lineEnd: declaration.getEndLineNumber(),
+    exported,
+    complexity: calculateComplexity(value),
+    parameters: value.getParameters().map((p) => p.getName()),
+    returnType: safeGetReturnType(value),
+    isAsync: value.isAsync(),
+    isGenerator: !Node.isArrowFunction(value) && value.isGenerator(),
+    documentation,
+  }
+}
+
+const docText = (docs: Array<{ getDescription: () => string }>): string | undefined =>
+  docs.map((d) => d.getDescription()).join('\n') || undefined
 
 /**
  * Get the language type from file extension
@@ -159,6 +250,10 @@ export function analyzeSourceFile(sourceFile: SourceFile, rootDir: string): ASTA
     const name = cls.getName() || '<anonymous>'
     const lineStart = cls.getStartLineNumber()
     const isExported = cls.isExported()
+    const functionProperties = cls.getProperties().flatMap((property) => {
+      const value = functionValue(property.getInitializer())
+      return value ? [{ property, value }] : []
+    })
 
     const classNode: ClassNode = {
       id: createNodeId(filePath, name, 'class', lineStart),
@@ -168,7 +263,11 @@ export function analyzeSourceFile(sourceFile: SourceFile, rootDir: string): ASTA
       lineStart,
       lineEnd: cls.getEndLineNumber(),
       exported: isExported,
-      complexity: calculateComplexity(cls),
+      // Methods are listed on their own, so count only what is outside them
+      complexity: [...cls.getMethods(), ...functionProperties.map((p) => p.value)].reduce(
+        (rest, m) => rest - (calculateComplexity(m) - 1),
+        calculateComplexity(cls)
+      ),
       isAbstract: cls.isAbstract(),
       extends: cls.getExtends()?.getText(),
       implements: cls.getImplements().map((i) => i.getText()),
@@ -209,6 +308,19 @@ export function analyzeSourceFile(sourceFile: SourceFile, rootDir: string): ASTA
       }
 
       symbolNodes.push(methodNode)
+    }
+
+    for (const { property, value } of functionProperties) {
+      symbolNodes.push(
+        functionValueNode(
+          filePath,
+          `${name}.${property.getName()}`,
+          property,
+          value,
+          isExported,
+          docText(property.getJsDocs())
+        )
+      )
     }
   }
 
@@ -284,13 +396,32 @@ export function analyzeSourceFile(sourceFile: SourceFile, rootDir: string): ASTA
     symbolNodes.push(enumNode)
   }
 
-  // Analyze exported variables/constants
+  // Analyze functions held in variables, then exported variables/constants
   const variables = sourceFile.getVariableDeclarations()
   for (const variable of variables) {
     const statement = variable.getVariableStatement()
-    if (!statement?.isExported()) continue
-
     const name = variable.getName()
+    const value = functionValue(variable.getInitializer())
+    if (value) {
+      symbolNodes.push(
+        functionValueNode(
+          filePath,
+          name,
+          variable,
+          value,
+          statement?.isExported() ?? false,
+          docText(statement?.getJsDocs() ?? [])
+        )
+      )
+      continue
+    }
+    const isExported = statement?.isExported() ?? false
+    for (const { member, held } of objectFunctions(variable.getInitializer())) {
+      const memberName = `${name}.${member.getName()}`
+      symbolNodes.push(functionValueNode(filePath, memberName, member, held, isExported, undefined))
+    }
+    if (!isExported) continue
+
     const lineStart = variable.getStartLineNumber()
 
     const varNode: GraphNode = {
@@ -304,6 +435,19 @@ export function analyzeSourceFile(sourceFile: SourceFile, rootDir: string): ASTA
     }
 
     symbolNodes.push(varNode)
+  }
+
+  // `export default () => {}` has no declaration to find above
+  for (const assignment of sourceFile.getExportAssignments()) {
+    const value = functionValue(assignment.getExpression())
+    if (value) {
+      symbolNodes.push(functionValueNode(filePath, 'default', assignment, value, true, undefined))
+      continue
+    }
+    for (const { member, held } of objectFunctions(assignment.getExpression())) {
+      const memberName = `default.${member.getName()}`
+      symbolNodes.push(functionValueNode(filePath, memberName, member, held, true, undefined))
+    }
   }
 
   // Calculate aggregate file complexity

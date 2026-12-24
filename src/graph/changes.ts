@@ -3,7 +3,7 @@
  */
 
 import { simpleGit } from 'simple-git'
-import type { KnowledgeGraph } from './types.js'
+import { GRAPH_VERSION, type KnowledgeGraph } from './types.js'
 
 /** Changing any of these can change how every file resolves, so they force a full scan */
 const FULL_RESCAN_TRIGGERS = /(^|\/)(tsconfig[^/]*\.json|jsconfig\.json|package\.json)$/
@@ -44,7 +44,7 @@ export async function getDirtyFiles(rootDir: string): Promise<string[]> {
  * Files (relative to rootDir) that changed since the graph was built: commits since
  * `metadata.headCommit`, uncommitted edits, and untracked files.
  *
- * Returns null when an incremental update is not safe: no recorded commit, the
+ * Returns null when an incremental update is not safe: a graph from an older version, no recorded commit, the
  * commit is gone (rebase, shallow clone), a resolution config changed, or most of
  * the repo changed. The caller then does a full scan.
  */
@@ -52,6 +52,7 @@ export async function getChangedFiles(
   rootDir: string,
   graph: KnowledgeGraph
 ): Promise<string[] | null> {
+  if (graph.version !== GRAPH_VERSION) return null
   const since = graph.metadata.headCommit
   if (!since) return null
 

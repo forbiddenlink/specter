@@ -5,6 +5,7 @@
 import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
+import { reportUnmeasured } from '../../auto-scan.js'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 
@@ -26,6 +27,7 @@ export function register(program: Command): void {
         console.log(chalk.yellow('No graph found. Run `specter scan` first.'))
         return
       }
+      if (reportUnmeasured(graph)) return
 
       const { generateMeme } = await import('../../meme.js')
       const output = generateMeme(graph)

@@ -8,6 +8,8 @@
  */
 
 import { type SimpleGit, simpleGit } from 'simple-git'
+import { worstFunction } from './analyzers/complexity.js'
+import { isSourceFile } from './graph/languages.js'
 import type { GraphNode, KnowledgeGraph } from './graph/types.js'
 
 export interface StandupResult {
@@ -39,14 +41,15 @@ function calculateRiskScore(
   const reasons: string[] = []
 
   // Complexity factor
-  if (node.complexity !== undefined) {
-    if (node.complexity > 20) {
+  const complexity = worstFunction(graph, node.filePath)?.complexity
+  if (complexity !== undefined) {
+    if (complexity > 20) {
       risk += 40
       reasons.push('very high complexity')
-    } else if (node.complexity > 15) {
+    } else if (complexity > 15) {
       risk += 25
       reasons.push('high complexity')
-    } else if (node.complexity > 10) {
+    } else if (complexity > 10) {
       risk += 10
       reasons.push('moderate complexity')
     }
@@ -212,7 +215,7 @@ export async function generateStandup(
           commit.hash,
         ])
         for (const file of diff.trim().split('\n').filter(Boolean)) {
-          if (file.match(/\.(ts|tsx|js|jsx)$/)) {
+          if (isSourceFile(file)) {
             filesChanged.add(file)
           }
         }
@@ -262,7 +265,7 @@ export async function generateStandup(
   for (const node of fileNodes) {
     // Check if this file was recently changed
     const wasChanged = yesterday.filesChanged.includes(node.filePath)
-    const complexity = node.complexity ?? 0
+    const complexity = worstFunction(graph, node.filePath)?.complexity ?? 0
 
     if (wasChanged && complexity > 10) {
       hotspotCandidates.push({

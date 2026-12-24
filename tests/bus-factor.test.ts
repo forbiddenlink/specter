@@ -47,7 +47,7 @@ describe('formatBusFactor', () => {
 
     expect(out).toContain('CRITICAL RISKS')
     expect(out).toContain('src/core')
-    expect(out).toContain('Solo owner: alice (95% of commits)')
+    expect(out).toContain('Main author: alice (95% of changes)')
     expect(out).toContain('1,200 lines at risk')
     expect(out).toContain('-> Pair alice with another developer on all changes')
     expect(out).toContain('[!!] CRITICAL')

@@ -6,7 +6,9 @@
  * and computed statistics.
  */
 
+import { hasMeasuredCode } from './graph/languages.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { codebaseHealthScore } from './health-score.js'
 
 export interface CodebaseStats {
   fileCount: number
@@ -198,7 +200,9 @@ export function calculateStats(
   const tsPercentage = totalLangFiles > 0 ? Math.round((tsFiles / totalLangFiles) * 100) : 0
 
   // Complexity stats
-  const complexities = nodes.filter((n) => n.complexity !== undefined).map((n) => n.complexity!)
+  const complexities = nodes
+    .filter((n) => n.type !== 'file' && n.complexity !== undefined)
+    .map((n) => n.complexity!)
   const avgComplexity =
     complexities.length > 0 ? complexities.reduce((a, b) => a + b, 0) / complexities.length : 0
   const maxComplexity = complexities.length > 0 ? Math.max(...complexities) : 0
@@ -206,8 +210,7 @@ export function calculateStats(
   // Hotspots (complexity > 10)
   const hotspots = complexities.filter((c) => c > 10).length
 
-  // Health score (inverse of complexity, capped at 100)
-  const health = Math.max(0, Math.min(100, Math.round(100 - avgComplexity * 5)))
+  const health = hasMeasuredCode(graph) ? codebaseHealthScore(graph) : 0
 
   // Contributors (unique)
   const contributorSet = new Set<string>()

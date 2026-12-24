@@ -9,6 +9,7 @@ import { ensureGraph } from '../../auto-scan.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { formatRiskComment } from '../../personality/formatter.js'
 import type { PersonalityMode } from '../../personality/types.js'
+import { stripEmoji } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -73,106 +74,52 @@ export function register(program: Command): void {
                 ? chalk.hex('#FFA500')
                 : chalk.red
 
-        const levelEmoji =
-          risk.level === 'low'
-            ? '🟢'
-            : risk.level === 'medium'
-              ? '🟡'
-              : risk.level === 'high'
-                ? '🟠'
-                : '🔴'
-
-        const W = 55 // inner width
+        const bar = (score: number, width: number, color: (text: string) => string) => {
+          const filled = Math.round((score / 100) * width)
+          return color('█'.repeat(filled)) + chalk.dim('░'.repeat(width - filled))
+        }
 
         console.log()
-        console.log(chalk.bold(`╔${'═'.repeat(W)}╗`))
-        console.log(
-          chalk.bold('║') +
-            '  👻 ' +
-            chalk.bold.white('SPECTER RISK ANALYSIS') +
-            ' '.repeat(W - 27) +
-            chalk.bold('║')
-        )
-        console.log(chalk.bold(`╠${'═'.repeat(W)}╣`))
+        console.log(`  ${chalk.bold('Change risk')}`)
+        console.log()
+        console.log(`  ${levelColor(risk.level)}, ${risk.overall}/100`)
+        console.log(`  ${bar(risk.overall, 40, levelColor)}`)
+        console.log()
 
-        // Overall score with big display
-        const riskLabel = `  ${levelEmoji} Risk: ${levelColor(risk.level.toUpperCase())} ${risk.overall}/100`
-        console.log(
-          chalk.bold('║') + riskLabel + ' '.repeat(W - riskLabel.length + 13) + chalk.bold('║')
-        )
-
-        // Progress bar for risk
-        const barWidth = 40
-        const filled = Math.round((risk.overall / 100) * barWidth)
-        const empty = barWidth - filled
-        const bar = levelColor('█'.repeat(filled)) + chalk.dim('░'.repeat(empty))
-        console.log(`${chalk.bold('║')}  ${bar}${' '.repeat(W - barWidth - 4)}${chalk.bold('║')}`)
-
-        console.log(chalk.bold(`╠${'═'.repeat(W)}╣`))
-
-        // Factor breakdown
-        const factorTitle = '  Risk Factors:'
-        console.log(
-          chalk.bold('║') +
-            chalk.cyan(factorTitle) +
-            ' '.repeat(W - factorTitle.length + 2) +
-            chalk.bold('║')
-        )
-        console.log(chalk.bold('║') + chalk.dim(`  ${'─'.repeat(W - 4)}`) + chalk.bold('║'))
-
-        for (const [, factor] of Object.entries(risk.factors)) {
-          const factorBar = (() => {
-            const fWidth = 12
-            const fFilled = Math.round((factor.score / 100) * fWidth)
-            const fEmpty = fWidth - fFilled
-            const fColor =
-              factor.score <= 25
-                ? chalk.green
-                : factor.score <= 50
-                  ? chalk.yellow
-                  : factor.score <= 75
-                    ? chalk.hex('#FFA500')
-                    : chalk.red
-            return fColor('█'.repeat(fFilled)) + chalk.dim('░'.repeat(fEmpty))
-          })()
-          const scorePad = factor.score.toString().padStart(3)
-          const factorLine = `  ${factor.name.padEnd(18)} ${factorBar} ${scorePad}`
+        console.log(`  ${chalk.bold('What drives it')}`)
+        for (const factor of Object.values(risk.factors)) {
+          if (factor.measured === false) {
+            console.log(`  ${factor.name.padEnd(18)} ${chalk.dim('not measured in this language')}`)
+            continue
+          }
+          const color =
+            factor.score <= 25
+              ? chalk.green
+              : factor.score <= 50
+                ? chalk.yellow
+                : factor.score <= 75
+                  ? chalk.hex('#FFA500')
+                  : chalk.red
           console.log(
-            chalk.bold('║') + factorLine + ' '.repeat(W - factorLine.length + 2) + chalk.bold('║')
+            `  ${factor.name.padEnd(18)} ${bar(factor.score, 12, color)} ${String(factor.score).padStart(3)}`
           )
         }
 
-        console.log(chalk.bold(`╠${'═'.repeat(W)}╣`))
-
-        // Recommendations
         if (risk.recommendations.length > 0) {
-          const recTitle = '  Recommendations:'
-          console.log(
-            chalk.bold('║') +
-              chalk.yellow(recTitle) +
-              ' '.repeat(W - recTitle.length + 2) +
-              chalk.bold('║')
-          )
+          console.log()
+          console.log(`  ${chalk.bold('Before you commit')}`)
           for (const rec of risk.recommendations) {
-            const recLine = `  • ${rec.slice(0, W - 6)}`
-            console.log(
-              chalk.bold('║') +
-                recLine +
-                ' '.repeat(Math.max(0, W - recLine.length + 2)) +
-                chalk.bold('║')
-            )
+            console.log(`  - ${stripEmoji(rec)}`)
           }
         }
-
-        console.log(chalk.bold(`╚${'═'.repeat(W)}╝`))
 
         // Summary with personality
         console.log()
         if (personality !== 'default') {
           const personalitySummary = formatRiskComment(risk.level, risk.overall, personality)
-          console.log(chalk.italic(personalitySummary))
+          console.log(`  ${personalitySummary}`)
         } else {
-          console.log(chalk.italic(risk.summary))
+          console.log(`  ${stripEmoji(risk.summary)}`)
         }
         console.log()
       } catch (error) {

@@ -5,8 +5,14 @@
  * This reveals hidden coupling - a sign of poor architecture or missing abstractions.
  */
 
+import path from 'node:path'
 import { type SimpleGit, simpleGit } from 'simple-git'
+import { mineCommits } from './analyzers/git-history.js'
+import { isParsed, isSourceFile } from './graph/languages.js'
 import type { KnowledgeGraph } from './graph/types.js'
+
+/** 'unknown': the files are in a language whose imports are not read */
+type CouplingType = 'hidden' | 'expected' | 'suspicious' | 'unknown'
 
 export interface CoupledPair {
   file1: string
@@ -15,7 +21,7 @@ export interface CoupledPair {
   totalChanges: number // Total changes to either file
   couplingStrength: number // 0-100
   hasDirectDependency: boolean // Are they imports?
-  type: 'hidden' | 'expected' | 'suspicious'
+  type: CouplingType
   suggestion: string
 }
 
@@ -24,6 +30,7 @@ export interface CouplingResult {
   hiddenCouplings: number // Count of hidden dependencies
   expectedCouplings: number
   suspiciousCouplings: number
+  unknownCouplings: number
   recommendations: string[]
 }
 
@@ -40,54 +47,40 @@ async function buildCoChangeMatrix(
   maxCommits: number = 500
 ): Promise<Map<string, FileChangeData>> {
   const fileChanges = new Map<string, FileChangeData>()
-  const commitFiles = new Map<string, string[]>() // commit -> files
 
-  try {
-    // Get commit log
-    const log = await git.log({ maxCount: maxCommits })
+  for (const commit of await mineCommits(git, { maxCommits })) {
+    const files = commit.files.filter((f) => isSourceFile(f))
+    // Skip huge commits (likely bulk operations)
+    if (files.length > 20) continue
 
-    for (const commit of log.all) {
-      try {
-        // Get files changed in this commit
-        const diffResult = await git.raw([
-          'diff-tree',
-          '--no-commit-id',
-          '--name-only',
-          '-r',
-          commit.hash,
-        ])
-
-        const files = diffResult
-          .trim()
-          .split('\n')
-          .filter((f) => f?.match(/\.(ts|tsx|js|jsx)$/))
-
-        if (files.length > 0 && files.length <= 20) {
-          // Skip huge commits (likely bulk operations)
-          commitFiles.set(commit.hash, files)
-
-          for (const file of files) {
-            const existing = fileChanges.get(file)
-            if (existing) {
-              existing.commitHashes.add(commit.hash)
-              existing.totalChanges++
-            } else {
-              fileChanges.set(file, {
-                commitHashes: new Set([commit.hash]),
-                totalChanges: 1,
-              })
-            }
-          }
-        }
-      } catch {
-        // Skip problematic commits
+    for (const file of files) {
+      const existing = fileChanges.get(file)
+      if (existing) {
+        existing.commitHashes.add(commit.hash)
+        existing.totalChanges++
+      } else {
+        fileChanges.set(file, { commitHashes: new Set([commit.hash]), totalChanges: 1 })
       }
     }
-  } catch {
-    // Git operation failed
   }
 
   return fileChanges
+}
+
+/** Two shared commits happen by chance; the change-risk brief uses the same minimum */
+const MIN_SHARED_COMMITS = 3
+
+/**
+ * A source file and its own test, such as src/a/foo.ts and tests/a/foo.test.ts
+ */
+export function isTestPair(file1: string, file2: string): boolean {
+  const stem = (f: string) =>
+    path
+      .basename(f)
+      .replace(/\.(ts|tsx|js|jsx)$/, '')
+      .replace(/\.(test|spec)$/, '')
+  const isTest = (f: string) => /\.(test|spec)\.(ts|tsx|js|jsx)$/.test(f)
+  return isTest(file1) !== isTest(file2) && stem(file1) === stem(file2)
 }
 
 /**
@@ -147,9 +140,11 @@ function arePathsUnrelated(file1: string, file2: string): boolean {
 function determineCouplingType(
   strength: number,
   hasImport: boolean,
-  pathsUnrelated: boolean
-): 'hidden' | 'expected' | 'suspicious' {
-  if (hasImport) {
+  pathsUnrelated: boolean,
+  testPair: boolean,
+  importsRead: boolean
+): CouplingType {
+  if (hasImport || testPair) {
     return 'expected'
   }
 
@@ -157,7 +152,11 @@ function determineCouplingType(
     return 'suspicious'
   }
 
-  if (strength >= 50 && !hasImport) {
+  if (!importsRead) {
+    return 'unknown'
+  }
+
+  if (strength >= 50) {
     return 'hidden'
   }
 
@@ -168,18 +167,22 @@ function determineCouplingType(
  * Generate suggestion based on coupling type
  */
 function generateSuggestion(
-  type: 'hidden' | 'expected' | 'suspicious',
+  type: CouplingType,
   strength: number,
-  _file1: string,
-  _file2: string
+  hasImport: boolean,
+  testPair: boolean,
+  importsRead: boolean
 ): string {
   switch (type) {
     case 'suspicious':
-      return `Very high correlation (${strength}%) between unrelated areas - investigate if these should share an abstraction`
+      return `These files are in different areas and change together ${strength}% of the time. Check both when you edit one.`
     case 'hidden':
-      return `Consider extracting shared logic or adding explicit dependency between these files`
+      return `No import links these files, so the compiler will not warn you. Check both when you edit one.`
     case 'expected':
-      return `Normal coupling through import relationship`
+      if (testPair) return 'A file and its test'
+      return hasImport ? 'Linked by an import' : 'Weak link: no import between them'
+    case 'unknown':
+      return 'Imports are not read in this language'
   }
 }
 
@@ -203,6 +206,7 @@ export async function analyzeCoupling(
       hiddenCouplings: 0,
       expectedCouplings: 0,
       suspiciousCouplings: 0,
+      unknownCouplings: 0,
       recommendations: ['This is not a git repository.'],
     }
   }
@@ -243,7 +247,7 @@ export async function analyzeCoupling(
         }
       }
 
-      if (coChangeCount === 0) continue
+      if (coChangeCount < MIN_SHARED_COMMITS) continue
 
       // Calculate coupling strength (Jaccard-like coefficient)
       const totalChanges = data1.totalChanges + data2.totalChanges - coChangeCount
@@ -257,20 +261,29 @@ export async function analyzeCoupling(
       const hasDirectDependency =
         importSet.has(`${file1}:${file2}`) || importSet.has(`${file2}:${file1}`)
 
+      const importsRead = isParsed(file1) && isParsed(file2)
+
       // Check if paths are unrelated
       const pathsUnrelated = arePathsUnrelated(file1 as string, file2 as string)
 
       // Determine coupling type
-      const type = determineCouplingType(couplingStrength, hasDirectDependency, pathsUnrelated)
+      const type = determineCouplingType(
+        couplingStrength,
+        hasDirectDependency,
+        pathsUnrelated,
+        isTestPair(file1 as string, file2 as string),
+        importsRead
+      )
 
       // Filter if hiddenOnly
-      if (hiddenOnly && type === 'expected') continue
+      if (hiddenOnly && (type === 'expected' || type === 'unknown')) continue
 
       const suggestion = generateSuggestion(
         type,
         couplingStrength,
-        file1 as string,
-        file2 as string
+        hasDirectDependency,
+        isTestPair(file1 as string, file2 as string),
+        importsRead
       )
 
       pairs.push({
@@ -287,7 +300,7 @@ export async function analyzeCoupling(
   }
 
   // Sort by coupling strength (descending), then by type priority
-  const typePriority = { suspicious: 0, hidden: 1, expected: 2 }
+  const typePriority = { suspicious: 0, hidden: 1, unknown: 2, expected: 3 }
   pairs.sort((a, b) => {
     const typeDiff = typePriority[a.type] - typePriority[b.type]
     if (typeDiff !== 0) return typeDiff
@@ -299,14 +312,22 @@ export async function analyzeCoupling(
   const expectedCouplings = pairs.filter((p) => p.type === 'expected').length
   const suspiciousCouplings = pairs.filter((p) => p.type === 'suspicious').length
 
+  const unknownCouplings = pairs.filter((p) => p.type === 'unknown').length
+
   // Generate recommendations
-  const recommendations = generateRecommendations(pairs, hiddenCouplings, suspiciousCouplings)
+  const recommendations = generateRecommendations(
+    pairs,
+    hiddenCouplings,
+    suspiciousCouplings,
+    unknownCouplings
+  )
 
   return {
     pairs,
     hiddenCouplings,
     expectedCouplings,
     suspiciousCouplings,
+    unknownCouplings,
     recommendations,
   }
 }
@@ -317,7 +338,8 @@ export async function analyzeCoupling(
 function generateRecommendations(
   pairs: CoupledPair[],
   hiddenCount: number,
-  suspiciousCount: number
+  suspiciousCount: number,
+  unknownCount: number
 ): string[] {
   const recommendations: string[] = []
 
@@ -357,8 +379,8 @@ function generateRecommendations(
     }
   }
 
-  if (hiddenCount === 0 && suspiciousCount === 0) {
-    recommendations.push('No hidden couplings detected - your codebase has explicit dependencies!')
+  if (hiddenCount === 0 && suspiciousCount === 0 && unknownCount === 0) {
+    recommendations.push('No hidden couplings detected in the last 500 commits.')
   }
 
   return recommendations
@@ -377,37 +399,34 @@ export function formatCoupling(result: CouplingResult): string {
   lines.push('')
 
   // Summary
-  const total = result.hiddenCouplings + result.expectedCouplings + result.suspiciousCouplings
-  lines.push(`Found ${total} coupling pair(s) above threshold:`)
+  const total =
+    result.hiddenCouplings +
+    result.expectedCouplings +
+    result.suspiciousCouplings +
+    result.unknownCouplings
+  lines.push(`${total} pair${total === 1 ? '' : 's'} of files change together:`)
   lines.push(`  \uD83D\uDD34 Suspicious (unrelated paths): ${result.suspiciousCouplings}`)
   lines.push(`  \uD83D\uDFE1 Hidden (no import):           ${result.hiddenCouplings}`)
-  lines.push(`  \uD83D\uDFE2 Expected (has import):        ${result.expectedCouplings}`)
+  lines.push(`  \uD83D\uDFE2 Expected (import or own test): ${result.expectedCouplings}`)
+  if (result.unknownCouplings > 0) {
+    lines.push(`  Imports not read (language):  ${result.unknownCouplings}`)
+  }
   lines.push('')
 
   // Hidden and suspicious couplings
   const problemPairs = result.pairs.filter((p) => p.type === 'hidden' || p.type === 'suspicious')
 
   if (problemPairs.length > 0) {
-    lines.push('\uD83D\uDD34 HIDDEN COUPLINGS')
+    lines.push('NO IMPORT LINK')
     lines.push('\u2500'.repeat(53))
+    lines.push('The compiler will not warn you about these. Check both when you edit one.')
     lines.push('')
 
     for (const pair of problemPairs.slice(0, 15)) {
-      const emoji = pair.type === 'suspicious' ? '\uD83D\uDD34' : '\uD83D\uDFE1'
-      const label = pair.type === 'suspicious' ? 'SUSPICIOUS' : 'HIDDEN'
-
-      lines.push(`${emoji} ${label}`)
-      lines.push(`   ${pair.file1}`)
-      lines.push(`   \u2194 ${pair.file2}`)
+      lines.push(`${pair.file1} \u2194 ${pair.file2}`)
       lines.push(
-        `   Changed together: ${pair.coChangeCount} times (${pair.couplingStrength}% correlation)`
+        `   ${pair.coChangeCount} shared commits, ${pair.couplingStrength}% of the less-changed file's commits`
       )
-
-      if (!pair.hasDirectDependency) {
-        lines.push('   \u26A0\uFE0F  No direct import found!')
-      }
-
-      lines.push(`   \u2192 ${pair.suggestion}`)
       lines.push('')
     }
 
@@ -417,22 +436,26 @@ export function formatCoupling(result: CouplingResult): string {
     }
   }
 
-  // Expected couplings (briefly)
-  const expectedPairs = result.pairs.filter((p) => p.type === 'expected')
-  if (expectedPairs.length > 0) {
-    lines.push('\uD83D\uDFE2 EXPECTED COUPLINGS (have import relationship)')
+  // The rest, briefly
+  const sections: Array<[string, CoupledPair[]]> = [
+    ['CHANGE TOGETHER, IMPORTS NOT READ', result.pairs.filter((p) => p.type === 'unknown')],
+    ['EXPECTED COUPLINGS', result.pairs.filter((p) => p.type === 'expected')],
+  ]
+  for (const [title, pairs] of sections) {
+    if (pairs.length === 0) continue
+    lines.push(title)
     lines.push('\u2500'.repeat(53))
     lines.push('')
 
-    for (const pair of expectedPairs.slice(0, 5)) {
+    for (const pair of pairs.slice(0, 5)) {
       lines.push(`   ${pair.file1} \u2194 ${pair.file2}`)
       lines.push(
         `      ${pair.couplingStrength}% correlation (${pair.coChangeCount} shared commits)`
       )
     }
 
-    if (expectedPairs.length > 5) {
-      lines.push(`   ... and ${expectedPairs.length - 5} more`)
+    if (pairs.length > 5) {
+      lines.push(`   ... and ${pairs.length - 5} more`)
     }
     lines.push('')
   }

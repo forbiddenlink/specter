@@ -3,10 +3,10 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { analyzeZones, formatDangerZones, formatSafeZones } from '../../zones.js'
 import { createSpinner } from '../types.js'
 
@@ -48,19 +48,7 @@ export function registerSafe(program: Command): void {
 
       const output = formatSafeZones(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('SAFE ZONES') || line.includes('🛡️')) {
-          console.log(chalk.bold.green(`  ${line}`))
-        } else if (line.includes('✅')) {
-          console.log(chalk.green(`  ${line}`))
-        } else if (line.startsWith('─')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }
 
@@ -102,21 +90,7 @@ export function registerDanger(program: Command): void {
 
       const output = formatDangerZones(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('DANGER ZONES') || line.includes('⚠️')) {
-          console.log(chalk.bold.red(`  ${line}`))
-        } else if (line.includes('🔴') || line.includes('CRITICAL')) {
-          console.log(chalk.red(`  ${line}`))
-        } else if (line.includes('🟠') || line.includes('HIGH')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (line.startsWith('─')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }
 

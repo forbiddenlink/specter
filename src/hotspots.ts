@@ -1,5 +1,5 @@
 /**
- * Hotspots - Complexity x Churn Visualization
+ * Hotspots - Complexity x Churn
  *
  * Identifies files that are BOTH complex AND frequently changed.
  * These are the highest priority for refactoring.
@@ -7,10 +7,14 @@
  */
 
 import { simpleGit } from 'simple-git'
+import { type MinedCommit, mineCommits } from './analyzers/git-history.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { logger } from './lib/logger.js'
 
 export interface Hotspot {
   file: string
+  rawComplexity: number // Highest function complexity in the file
+  commits: number // Commits in the time range
   complexity: number // 0-100 normalized
   churn: number // Number of changes in time period
   churnRate: number // Changes per week
@@ -25,7 +29,6 @@ export interface HotspotsResult {
   summary: {
     criticalCount: number
     highCount: number
-    totalDebtHours: number // Estimated refactoring time
   }
   quadrants: {
     // For visualization
@@ -51,74 +54,45 @@ interface FileChurnData {
  * Get churn data from git history
  */
 async function getChurnData(rootDir: string, since: string): Promise<Map<string, FileChurnData>> {
-  const git = simpleGit(rootDir)
   const churnMap = new Map<string, FileChurnData>()
 
+  let commits: MinedCommit[] = []
   try {
-    // Get all commits since the date
-    const log = await git.log({
-      '--since': since,
-      '--name-only': null,
-      format: {
-        hash: '%H',
-        date: '%aI',
-        author: '%an',
-      },
-    })
+    commits = await mineCommits(simpleGit(rootDir), { maxCommits: 10_000, since })
+  } catch (error) {
+    logger.warn({ error }, 'Could not read git history for hotspots')
+  }
 
-    // Process each commit
-    for (const commit of log.all) {
-      const date = new Date(commit.date)
-      const author = commit.author
-
-      // Get files changed in this commit
-      const diffResult = await git.raw([
-        'diff-tree',
-        '--no-commit-id',
-        '--name-only',
-        '-r',
-        commit.hash,
-      ])
-
-      const files = diffResult
-        .trim()
-        .split('\n')
-        .filter((f) => f?.match(/\.(ts|tsx|js|jsx)$/))
-
-      for (const file of files) {
-        const existing = churnMap.get(file)
-        if (existing) {
-          existing.commitCount++
-          if (date > existing.lastModified) {
-            existing.lastModified = date
-          }
-          if (!existing.contributors.includes(author)) {
-            existing.contributors.push(author)
-          }
-        } else {
-          churnMap.set(file, {
-            commitCount: 1,
-            lastModified: date,
-            contributors: [author],
-          })
+  for (const commit of commits) {
+    for (const file of commit.files) {
+      const existing = churnMap.get(file)
+      if (existing) {
+        existing.commitCount++
+        if (!existing.contributors.includes(commit.author)) {
+          existing.contributors.push(commit.author)
         }
+      } else {
+        churnMap.set(file, {
+          commitCount: 1,
+          lastModified: new Date(commit.date),
+          contributors: [commit.author],
+        })
       }
     }
-  } catch (_error) {
-    // Not a git repo or other error - return empty map
   }
 
   return churnMap
 }
 
 /**
- * Normalize a value to 0-100 scale using percentile ranking
+ * Percentile rank among the non-zero values. Zero stays zero: a file nobody changed
+ * must not rank above others because most files were not changed either.
  */
-function normalizeToPercentile(values: number[], value: number): number {
-  if (values.length === 0) return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  const rank = sorted.filter((v) => v <= value).length
-  return Math.round((rank / sorted.length) * 100)
+export function normalizeToPercentile(values: number[], value: number): number {
+  if (value <= 0) return 0
+  const nonZero = values.filter((v) => v > 0)
+  const rank = nonZero.filter((v) => v <= value).length
+  return Math.round((rank / Math.max(nonZero.length, 1)) * 100)
 }
 
 /**
@@ -153,24 +127,6 @@ function getPriority(score: number): 'critical' | 'high' | 'medium' | 'low' {
   if (score >= 50) return 'high'
   if (score >= 25) return 'medium'
   return 'low'
-}
-
-/**
- * Estimate refactoring hours based on complexity and file size
- */
-function estimateRefactoringHours(hotspot: Hotspot): number {
-  // Base estimate: 1 hour per 10 complexity points
-  // Adjusted by priority multiplier
-  const priorityMultiplier =
-    hotspot.priority === 'critical'
-      ? 2
-      : hotspot.priority === 'high'
-        ? 1.5
-        : hotspot.priority === 'medium'
-          ? 1
-          : 0.5
-
-  return Math.round((hotspot.complexity / 10) * priorityMultiplier)
 }
 
 /**
@@ -254,7 +210,9 @@ export async function analyzeHotspots(
     hotspots.push({
       file: node.filePath,
       complexity,
+      rawComplexity,
       churn,
+      commits: rawChurn,
       churnRate: Math.round(churnRate * 10) / 10,
       hotspotScore,
       priority: getPriority(hotspotScore),
@@ -276,14 +234,12 @@ export async function analyzeHotspots(
   const topHotspots = hotspots.slice(0, top)
   const criticalCount = topHotspots.filter((h) => h.priority === 'critical').length
   const highCount = topHotspots.filter((h) => h.priority === 'high').length
-  const totalDebtHours = topHotspots.reduce((sum, h) => sum + estimateRefactoringHours(h), 0)
 
   return {
     hotspots: topHotspots,
     summary: {
       criticalCount,
       highCount,
-      totalDebtHours,
     },
     quadrants: {
       highComplexityHighChurn,
@@ -300,204 +256,43 @@ export async function analyzeHotspots(
 }
 
 /**
- * Generate ASCII scatter plot
- */
-function generateScatterPlot(hotspots: Hotspot[]): string[] {
-  const lines: string[] = []
-  const width = 50
-  const height = 15
-
-  // Create grid
-  const grid: string[][] = []
-  for (let y = 0; y < height; y++) {
-    grid[y] = new Array(width).fill(' ')
-  }
-
-  // Plot files as dots
-  const plotted = new Map<string, { file: string; x: number; y: number }>()
-
-  for (const hotspot of hotspots.slice(0, 30)) {
-    // Map to grid coordinates
-    const x = Math.min(Math.floor((hotspot.churn / 100) * (width - 1)), width - 1)
-    const y = Math.min(Math.floor((1 - hotspot.complexity / 100) * (height - 1)), height - 1)
-
-    const key = `${x},${y}`
-    if (!plotted.has(key)) {
-      // Choose symbol based on priority
-      const symbol =
-        hotspot.priority === 'critical'
-          ? '\u25CF' // filled circle
-          : hotspot.priority === 'high'
-            ? '\u25CB' // empty circle
-            : hotspot.priority === 'medium'
-              ? '\u25E6' // small circle
-              : '\u00B7' // dot
-
-      const row = grid[y]
-      if (row) {
-        row[x] = symbol
-      }
-      plotted.set(key, { file: hotspot.file, x, y })
-    }
-  }
-
-  // Draw y-axis and grid
-  lines.push('Complexity')
-  lines.push('    \u25B2')
-
-  for (let y = 0; y < height; y++) {
-    let label = ''
-    if (y === 0) label = '100'
-    else if (y === Math.floor(height / 2)) label = ' 50'
-    else if (y === height - 1) label = '  0'
-    else label = '   '
-
-    const gridRow = grid[y]
-    if (!gridRow) continue
-    const row = gridRow.join('')
-    const midPoint = Math.floor(width / 2)
-
-    // Add quadrant divider at middle
-    let displayRow = row
-    if (y === Math.floor(height / 2)) {
-      displayRow = `${row.substring(0, midPoint)}\u253C${row.substring(midPoint + 1)}`
-    }
-
-    lines.push(`${label} \u2502${displayRow}`)
-  }
-
-  // Draw x-axis
-  lines.push(`    \u2514${'\u2500'.repeat(width)}\u25B6 Churn`)
-  lines.push(
-    '    0' +
-      ' '.repeat(Math.floor(width / 2) - 3) +
-      '50' +
-      ' '.repeat(Math.floor(width / 2) - 2) +
-      '100'
-  )
-
-  return lines
-}
-
-/**
  * Format hotspots for display
  */
 export function formatHotspots(result: HotspotsResult): string {
-  const lines: string[] = []
+  const { quadrants } = result
+  const since = result.timeRange.since.toLocaleDateString()
+  const lines = [
+    'Hotspots',
+    `Complex files that also change often, since ${since} (${result.timeRange.weeks} weeks)`,
+    '',
+  ]
 
-  // Header
-  lines.push(`\u250F${'\u2501'.repeat(58)}\u2513`)
-  lines.push('\u2503  \uD83D\uDD25 HOTSPOT ANALYSIS                                       \u2503')
-  lines.push('\u2503  Complexity x Churn = Refactoring Priority                \u2503')
-  lines.push(`\u2517${'\u2501'.repeat(58)}\u251B`)
-  lines.push('')
+  if (result.hotspots.length === 0) {
+    lines.push('No complex file changed in this period.')
+    return lines.join('\n')
+  }
 
-  // Time range
-  const fromDate = result.timeRange.since.toLocaleDateString()
-  const toDate = result.timeRange.until.toLocaleDateString()
-  lines.push(`Period: ${fromDate} to ${toDate} (${result.timeRange.weeks} weeks)`)
-  lines.push('')
-
-  // Scatter plot
-  lines.push('SCATTER PLOT')
-  lines.push('\u2500'.repeat(58))
-  lines.push('')
-  lines.push(...generateScatterPlot(result.hotspots))
-  lines.push('')
-  lines.push('Legend: \u25CF CRITICAL  \u25CB HIGH  \u25E6 MEDIUM  \u00B7 LOW')
-  lines.push('')
-
-  // Quadrant summary
-  lines.push('QUADRANT ANALYSIS')
-  lines.push('\u2500'.repeat(58))
-  lines.push('')
-
-  const dangerCount = result.quadrants.highComplexityHighChurn.length
-  const legacyCount = result.quadrants.highComplexityLowChurn.length
-  const activeCount = result.quadrants.lowComplexityHighChurn.length
-  const healthyCount = result.quadrants.lowComplexityLowChurn.length
-
-  lines.push(`  \uD83D\uDD34 DANGER ZONE (high complexity + high churn): ${dangerCount} files`)
-  lines.push(`  \uD83D\uDFE0 Legacy Debt (high complexity + low churn):  ${legacyCount} files`)
-  lines.push(`  \uD83D\uDFE1 Active Dev (low complexity + high churn):   ${activeCount} files`)
-  lines.push(`  \uD83D\uDFE2 Healthy (low complexity + low churn):       ${healthyCount} files`)
-  lines.push('')
-
-  // Summary stats
-  lines.push('SUMMARY')
-  lines.push('\u2500'.repeat(58))
-  lines.push('')
-  lines.push(`  Critical hotspots: ${result.summary.criticalCount}`)
-  lines.push(`  High-risk hotspots: ${result.summary.highCount}`)
-  lines.push(`  Estimated debt: ~${result.summary.totalDebtHours} hours of refactoring`)
-  lines.push('')
-
-  // Top hotspots list
-  lines.push('TOP HOTSPOTS')
-  lines.push('\u2500'.repeat(58))
-  lines.push('')
-
-  for (const hotspot of result.hotspots.slice(0, 10)) {
-    const priorityBadge =
-      hotspot.priority === 'critical'
-        ? '\uD83D\uDD34 CRITICAL'
-        : hotspot.priority === 'high'
-          ? '\uD83D\uDFE0 HIGH'
-          : hotspot.priority === 'medium'
-            ? '\uD83D\uDFE1 MEDIUM'
-            : '\uD83D\uDFE2 LOW'
-
-    lines.push(`${priorityBadge} ${hotspot.file}`)
-
-    // Score bar
-    const barWidth = 20
-    const filled = Math.floor((hotspot.hotspotScore / 100) * barWidth)
-    const empty = barWidth - filled
-    const bar = '\u2588'.repeat(filled) + '\u2591'.repeat(empty)
-    lines.push(`   Score: ${bar} ${hotspot.hotspotScore}/100`)
-
+  for (const hotspot of result.hotspots) {
+    lines.push(`${String(hotspot.hotspotScore).padStart(3)}/100  ${hotspot.file}`)
     lines.push(
-      `   Complexity: ${hotspot.complexity}%  |  Churn: ${hotspot.churn}% (${hotspot.churnRate}/wk)`
+      `         total complexity ${hotspot.rawComplexity}, ${hotspot.commits} commit${hotspot.commits === 1 ? '' : 's'}, by ${hotspot.topContributors.join(', ') || 'unknown'}`
     )
-
-    if (hotspot.topContributors.length > 0) {
-      lines.push(`   Contributors: ${hotspot.topContributors.join(', ')}`)
-    }
-
-    const hours = estimateRefactoringHours(hotspot)
-    lines.push(`   Estimated effort: ~${hours}h`)
-    lines.push('')
-  }
-
-  if (result.hotspots.length > 10) {
-    lines.push(`... and ${result.hotspots.length - 10} more hotspots`)
-    lines.push('')
-  }
-
-  // Recommendations
-  lines.push('RECOMMENDATIONS')
-  lines.push('\u2500'.repeat(58))
-  lines.push('')
-
-  if (dangerCount > 0) {
-    lines.push(`  \uD83D\uDEA8 ${dangerCount} files in the DANGER ZONE need immediate attention.`)
-    lines.push('     These are frequently changed AND complex - highest ROI for refactoring.')
-  }
-
-  if (legacyCount > 5) {
-    lines.push(`  \u26A0\uFE0F  ${legacyCount} complex files rarely change - legacy debt.`)
-    lines.push('     Consider refactoring when next touching these files.')
-  }
-
-  if (result.summary.totalDebtHours > 40) {
-    lines.push('')
-    lines.push(
-      `  \uD83D\uDCCA Total estimated refactoring debt: ${result.summary.totalDebtHours} hours`
-    )
-    lines.push('     Consider allocating 10-20% of sprint capacity to debt reduction.')
   }
 
   lines.push('')
+  lines.push('ALL FILES')
+  lines.push(
+    `${String(quadrants.highComplexityHighChurn.length).padStart(5)}  complex and changing`
+  )
+  lines.push(
+    `${String(quadrants.highComplexityLowChurn.length).padStart(5)}  complex, rarely changed`
+  )
+  lines.push(`${String(quadrants.lowComplexityHighChurn.length).padStart(5)}  simple and changing`)
+  lines.push(
+    `${String(quadrants.lowComplexityLowChurn.length).padStart(5)}  simple, rarely changed`
+  )
+  lines.push('')
+  lines.push('Scores rank files within this repository. They do not compare across repositories.')
 
   return lines.join('\n')
 }

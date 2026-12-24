@@ -5,7 +5,6 @@
 import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
-import gradient from 'gradient-string'
 import { simpleGit } from 'simple-git'
 import { graphExists, isGraphStale } from '../../graph/persistence.js'
 
@@ -227,26 +226,9 @@ export function register(program: Command): void {
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
 
-      const g = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
       console.log()
-      console.log(
-        g(
-          '  \u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557'
-        )
-      )
-      console.log(
-        g('  \u2551') +
-          chalk.bold.white('        \uD83E\uDE7A SPECTER DOCTOR                ') +
-          g('\u2551')
-      )
-      console.log(
-        g(
-          '  \u255A\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255D'
-        )
-      )
+      console.log(`  ${chalk.bold('Setup check')}`)
       console.log()
-
-      console.log(chalk.dim('  Running diagnostics...\n'))
 
       // Collect all check results
       const results: CheckResult[] = []
@@ -262,32 +244,9 @@ export function register(program: Command): void {
       results.push(await checkGraphFreshness(rootDir))
 
       // Display results
-      const sg = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
-      console.log(
-        sg(
-          '  \u250C\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510'
-        )
-      )
-      console.log(
-        sg('  \u2502') +
-          chalk.bold.white('  Diagnostics Results                        ') +
-          sg('\u2502')
-      )
-      console.log(
-        sg(
-          '  \u251C\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2524'
-        )
-      )
-
       for (const result of results) {
         console.log(formatCheck(result))
       }
-
-      console.log(
-        sg(
-          '  \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518'
-        )
-      )
 
       // Show suggestions for non-passing checks
       const issues = results.filter((r) => r.status !== 'pass' && r.suggestion)

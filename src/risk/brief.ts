@@ -14,19 +14,23 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import fg from 'fast-glob'
-import type { KnowledgeGraph } from '../graph/types.js'
+import { worstFunction } from '../analyzers/complexity.js'
+import { isParsed, isUnparsedSource } from '../graph/languages.js'
+import type { GraphMetadata, KnowledgeGraph } from '../graph/types.js'
 
 export interface BriefCoChange {
   file: string
   shared: number
   confidence: number
-  /** True when either file imports the other */
-  linked: boolean
+  /** True when either file imports the other, null when Specter does not read imports in one of them */
+  linked: boolean | null
 }
 
 export interface FileBrief {
   file: string
   inGraph: boolean
+  /** False when complexity and imports are not read in this language */
+  parsed: boolean
   maxComplexity: number
   complexSymbol?: string
   churn: number
@@ -39,13 +43,7 @@ export interface FileBrief {
   owners: string[]
   scannedAt: string
   /** How often co-change predictions held on this repo's own history */
-  coChangeAccuracy?: {
-    precision: number
-    predictions: number
-    /** Thresholds the scan calibrated for this repo, when one qualified */
-    minShared?: number
-    minConfidence?: number
-  }
+  coChangeAccuracy?: GraphMetadata['coChangeAccuracy']
 }
 
 export interface BriefThresholds {
@@ -89,16 +87,6 @@ export function buildFileBrief(
   const file = path.normalize(filePath)
   const fileNode = graph.nodes[file]
 
-  // One pass over nodes: per-file max complexity, for this file and for ranking
-  const maxByFile = new Map<string, { complexity: number; name: string }>()
-  for (const node of Object.values(graph.nodes)) {
-    if (node.complexity === undefined) continue
-    const current = maxByFile.get(node.filePath)
-    if (!current || node.complexity > current.complexity) {
-      maxByFile.set(node.filePath, { complexity: node.complexity, name: node.name })
-    }
-  }
-
   const dependents = new Set<string>()
   const linked = new Set<string>()
   for (const edge of graph.edges) {
@@ -112,17 +100,18 @@ export function buildFileBrief(
   }
 
   const churn = fileNode?.modificationCount ?? 0
-  const own = maxByFile.get(file)
+  const own = worstFunction(graph, file)
+  const parsed = isParsed(file)
 
   let hotspotPercentile: number | null = null
-  if (churn > 0) {
+  if (churn > 0 && parsed) {
     const score = (own?.complexity ?? 0) * churn
     let lower = 0
     let total = 0
     for (const node of Object.values(graph.nodes)) {
-      if (node.type !== 'file' || !node.modificationCount) continue
+      if (node.type !== 'file' || !node.modificationCount || !isParsed(node.filePath)) continue
       total++
-      const s = (maxByFile.get(node.filePath)?.complexity ?? 0) * node.modificationCount
+      const s = (worstFunction(graph, node.filePath)?.complexity ?? 0) * node.modificationCount
       if (s < score) lower++
     }
     hotspotPercentile = total > 1 ? lower / (total - 1) : null
@@ -130,13 +119,17 @@ export function buildFileBrief(
 
   const coChange = (graph.coChange?.[file] ?? [])
     .filter((p) => fs.existsSync(path.join(rootDir, p.file)))
-    .map((p) => ({ ...p, linked: linked.has(p.file) }))
+    .map((p) => ({
+      ...p,
+      linked: linked.has(p.file) || (parsed && isParsed(p.file) ? false : null),
+    }))
 
   const solo = (graph.metadata.authorCount ?? 1) <= 1
 
   return {
     file,
     inGraph: Boolean(fileNode),
+    parsed,
     maxComplexity: own?.complexity ?? 0,
     complexSymbol: own?.name,
     churn,
@@ -179,10 +172,10 @@ function isUniqueName(graph: KnowledgeGraph, file: string): boolean {
  * first) applies just to names that are unique among source files.
  */
 export function findTestFiles(rootDir: string, file: string, uniqueName = false): string[] {
-  const base = path.basename(file).replace(/\.(m|c)?(t|j)sx?$/, '')
-  if (!base || base === 'index') return []
+  const base = path.basename(file, path.extname(file))
+  if (!base || base === 'index' || base === '__init__') return []
   try {
-    const found = fg.sync([`**/${fg.escapePath(base)}.{test,spec}.{ts,tsx,js,jsx,mts,mjs}`], {
+    const found = fg.sync(testPatterns(fg.escapePath(base), path.extname(file)), {
       cwd: rootDir,
       ignore: ['**/node_modules/**', '**/dist/**', '**/.next/**', '**/.git/**', '**/build/**'],
       deep: 8,
@@ -204,6 +197,15 @@ export function findTestFiles(rootDir: string, file: string, uniqueName = false)
   }
 }
 
+function testPatterns(base: string, ext: string): string[] {
+  if (!isUnparsedSource(`source${ext}`) || ['.vue', '.svelte', '.astro'].includes(ext)) {
+    return [`**/${base}.{test,spec}.{ts,tsx,js,jsx,mts,mjs}`]
+  }
+  // httpx/_client.py is tested by test_client.py
+  base = base.replace(/^_+(?=\w)/, '')
+  return [`**/{test_${base},${base}_test,${base}_spec,${base}Test}${ext}`]
+}
+
 function distance(fromDir: string, to: string): number {
   return path.relative(fromDir, path.dirname(to)).split(path.sep).filter(Boolean).length
 }
@@ -215,6 +217,41 @@ function distance(fromDir: string, to: string): number {
  */
 const SAFE_PATH = /^[\w@+\-./[\]()~]{1,200}$/
 const SAFE_SYMBOL = /^[\w$.#]{1,80}$/
+
+/** Bulk commits do not count, so the total can be lower than the file's commit count */
+export function sharedCommits(partner: { shared: number; total?: number }): string {
+  return partner.total === undefined
+    ? `${partner.shared} shared commits`
+    : `${partner.shared} of ${partner.total} focused commits`
+}
+
+export function isMeasured(
+  accuracy: FileBrief['coChangeAccuracy'],
+  thresholds: BriefThresholds = DEFAULT_BRIEF_THRESHOLDS
+): boolean {
+  return accuracy !== undefined && accuracy.predictions >= thresholds.minBacktestPredictions
+}
+
+/**
+ * Co-change partners strong enough to act on. Empty when this repo's own history shows
+ * that such predictions do not hold.
+ */
+export function trustedPartners<T extends { shared: number; confidence: number }>(
+  partners: T[],
+  accuracy: FileBrief['coChangeAccuracy'],
+  thresholds: BriefThresholds = DEFAULT_BRIEF_THRESHOLDS
+): T[] {
+  if (
+    isMeasured(accuracy, thresholds) &&
+    (accuracy?.precision ?? 0) < thresholds.minCoChangePrecision
+  ) {
+    return []
+  }
+  // A setting calibrated on this repo's history beats the generic default
+  const minShared = accuracy?.minShared ?? thresholds.minShared
+  const minConfidence = accuracy?.minConfidence ?? thresholds.minConfidence
+  return partners.filter((p) => p.shared >= minShared && p.confidence >= minConfidence)
+}
 
 /**
  * The short brief an agent sees before editing, or null when nothing clears a
@@ -231,17 +268,9 @@ export function renderAgentBrief(
   const lines: string[] = []
 
   const accuracy = brief.coChangeAccuracy
-  const measured =
-    accuracy !== undefined && accuracy.predictions >= thresholds.minBacktestPredictions
-  const trusted = !measured || (accuracy?.precision ?? 0) >= thresholds.minCoChangePrecision
-
-  // A setting calibrated on this repo's history beats the generic default
-  const minShared = accuracy?.minShared ?? thresholds.minShared
-  const minConfidence = accuracy?.minConfidence ?? thresholds.minConfidence
-
-  const partners = (trusted ? brief.coChange : [])
+  const measured = isMeasured(accuracy, thresholds)
+  const partners = trustedPartners(brief.coChange, accuracy, thresholds)
     .filter((p) => SAFE_PATH.test(p.file))
-    .filter((p) => p.shared >= minShared && p.confidence >= minConfidence)
     // Partners with no import link are the ones an agent cannot discover by reading code
     .sort((a, b) => Number(a.linked) - Number(b.linked) || b.confidence - a.confidence)
     .slice(0, 3)
@@ -249,11 +278,11 @@ export function renderAgentBrief(
   if (partners.length > 0) {
     const described = partners.map(
       (p) =>
-        `${p.file} (${Math.round(p.confidence * 100)}% of its changes, ${p.shared} commits${p.linked ? '' : ', no import link'})`
+        `${p.file} (${Math.round(p.confidence * 100)}% of its changes, ${sharedCommits(p)}${p.linked === false ? ', no import link' : ''})`
     )
     const track = measured
       ? ` In this repo such predictions held ${Math.round((accuracy?.precision ?? 0) * 100)}% of the time.`
-      : ''
+      : ' Not enough history here to say how often this holds.'
     lines.push(
       `Usually changes together with: ${described.join('; ')}. Check whether they need the same change.${track}`
     )

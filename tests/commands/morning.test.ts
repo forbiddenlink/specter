@@ -23,19 +23,6 @@ vi.mock('../../src/json-output.js', () => ({
   outputJsonError: vi.fn(),
 }))
 
-vi.mock('chalk', () => ({
-  default: {
-    bold: Object.assign((s: string) => s, {
-      yellow: (s: string) => s,
-      cyan: (s: string) => s,
-    }),
-    yellow: (s: string) => s,
-    green: (s: string) => s,
-    white: (s: string) => s,
-    dim: (s: string) => s,
-  },
-}))
-
 vi.mock('ora', () => ({
   default: vi.fn(() => ({
     start: vi.fn().mockReturnThis(),

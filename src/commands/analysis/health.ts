@@ -5,16 +5,14 @@
 import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
-import gradient from 'gradient-string'
-import { generateComplexityReport, getComplexityEmoji } from '../../analyzers/complexity.js'
+import { generateComplexityReport } from '../../analyzers/complexity.js'
 import { ensureGraph } from '../../auto-scan.js'
-import { healthScoreFromComplexity } from '../../badge.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { exportToPng, getRepoUrl, isPngExportAvailable } from '../../export-png.js'
+import { healthScoreFromComplexity } from '../../health-score.js'
 import { outputJson } from '../../json-output.js'
 import { formatHealthComment } from '../../personality/formatter.js'
 import type { PersonalityMode } from '../../personality/types.js'
-import { visibleLength } from '../../ui/ansi-utils.js'
 import { animateScore, timingBadge } from '../../ui/progress.js'
 import { createSpinner, showShareLinks } from '../types.js'
 
@@ -61,7 +59,7 @@ Examples:
         options.social = true
       }
 
-      const graph = await ensureGraph(rootDir, { json: options.json })
+      const graph = await ensureGraph(rootDir, { json: options.json, measured: true })
       if (!graph) return
 
       const startTime = Date.now()
@@ -118,93 +116,40 @@ Examples:
       // Overall score
       const scoreColor =
         healthScore >= 80 ? chalk.green : healthScore >= 60 ? chalk.yellow : chalk.red
-      const scoreEmoji = healthScore >= 80 ? '🟢' : healthScore >= 60 ? '🟡' : '🔴'
-
-      const W = 60 // inner width
-
-      const g = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
 
       // Build output as array of lines
       const lines: string[] = []
       lines.push('')
-      lines.push(g(`╔${'═'.repeat(W)}╗`))
-      lines.push(
-        `${g('║')}  👻 ${chalk.bold.white('SPECTER HEALTH REPORT')}${' '.repeat(W - 27)}${g('║')}`
-      )
-      lines.push(g(`╠${'═'.repeat(W)}╣`))
+      lines.push(`  ${chalk.bold('Health report')}`)
+      lines.push('')
+      lines.push(`  Health score  ${Math.round(healthScore)}/100`)
+      lines.push(`  ${progressBar(healthScore, 100, 40, scoreColor)}`)
+      lines.push('')
 
-      // Health score with large display
-      const scoreDisplay = `${Math.round(healthScore)}`.padStart(3)
-      const scoreLine = `  ${scoreEmoji} Health Score: ${scoreDisplay}/100`
-      lines.push(g('║') + scoreLine + ' '.repeat(W - scoreLine.length + 4) + g('║'))
-      const barLine = `     ${progressBar(healthScore, 100, 40, scoreColor)}`
-      lines.push(g('║') + barLine + ' '.repeat(W - visibleLength(barLine)) + g('║'))
-      lines.push(g(`╠${'═'.repeat(W)}╣`))
+      const formatRow = (label: string, count: number, color: (s: string) => string) =>
+        `  ${label.padEnd(16)}${progressBar(count, totalFunctions || 1, barWidth, color)} ${String(count).padStart(5)}`
 
-      // Complexity distribution with bars
-      const distTitle = '  📊 Complexity Distribution'
-      lines.push(g('║') + distTitle + ' '.repeat(W - distTitle.length + 2) + g('║'))
-      lines.push(g('║') + chalk.dim(`  ${'─'.repeat(W - 4)}`) + g('║'))
+      lines.push(`  ${chalk.bold('Complexity')}`)
+      lines.push(formatRow('Low (1-5)', report.distribution.low, chalk.green))
+      lines.push(formatRow('Medium (6-10)', report.distribution.medium, chalk.yellow))
+      lines.push(formatRow('High (11-20)', report.distribution.high, chalk.hex('#FFA500')))
+      lines.push(formatRow('Critical (21+)', report.distribution.veryHigh, chalk.red))
+      lines.push('')
 
-      const formatRow = (
-        emoji: string,
-        label: string,
-        count: number,
-        color: (s: string) => string
-      ) => {
-        const countStr = String(count).padStart(4)
-        const bar = progressBar(count, totalFunctions || 1, barWidth, color)
-        const line = `  ${emoji} ${label.padEnd(16)} ${bar} ${countStr}`
-        const padding = Math.max(0, W - visibleLength(line) + 6)
-        return g('║') + line + ' '.repeat(padding) + g('║')
-      }
-
-      lines.push(formatRow('🟢', 'Low (1-5)', report.distribution.low, chalk.green))
-      lines.push(formatRow('🟡', 'Medium (6-10)', report.distribution.medium, chalk.yellow))
-      lines.push(formatRow('🟠', 'High (11-20)', report.distribution.high, chalk.hex('#FFA500')))
-      lines.push(formatRow('🔴', 'Critical (21+)', report.distribution.veryHigh, chalk.red))
-
-      lines.push(g(`╠${'═'.repeat(W)}╣`))
-
-      // Hotspots
       if (report.hotspots.length > 0) {
-        const hotspotTitle = `  🔥 Top ${Math.min(limit, report.hotspots.length)} Complexity Hotspots`
-        lines.push(g('║') + hotspotTitle + ' '.repeat(W - hotspotTitle.length + 2) + g('║'))
-        lines.push(g('║') + chalk.dim(`  ${'─'.repeat(W - 4)}`) + g('║'))
-
+        lines.push(`  ${chalk.bold('Most complex')}`)
         for (const hotspot of report.hotspots.slice(0, limit)) {
-          const emoji = getComplexityEmoji(hotspot.complexity)
-          const location = `${hotspot.filePath}:${hotspot.lineStart}`.slice(0, 48)
-          const info = `${hotspot.name} (${hotspot.type})`.slice(0, 40)
-          const complexity = String(hotspot.complexity).padStart(2)
-
-          const line1 = `  ${emoji} ${location}`
-          const padding1 = Math.max(0, W - line1.length + 2)
-          lines.push(g('║') + chalk.cyan(line1) + ' '.repeat(padding1) + g('║'))
-          const line2 = `     ${info}`
-          const cplx = `C:${complexity}`
-          const padding2 = Math.max(0, W - line2.length - cplx.length - 1)
           lines.push(
-            `${g('║') + chalk.dim(line2) + ' '.repeat(padding2) + chalk.yellow(cplx)} ${g('║')}`
+            `  ${String(hotspot.complexity).padStart(3)}  ${hotspot.name}  ${chalk.dim(`${hotspot.filePath}:${hotspot.lineStart}`)}`
           )
         }
       } else {
-        const noHotspots = '  ✨ No complexity hotspots found! Great job!'
-        const padding = Math.max(0, W - noHotspots.length)
-        lines.push(g('║') + chalk.green(noHotspots) + ' '.repeat(padding) + g('║'))
+        lines.push('  No complex functions found.')
       }
 
-      lines.push(g(`╚${'═'.repeat(W)}╝`))
-
-      // Summary line with personality
-      lines.push('')
-      const healthComment = formatHealthComment(healthScore, personality)
-      if (healthScore >= 80) {
-        lines.push(chalk.green(`  ${healthComment}`))
-      } else if (healthScore >= 60) {
-        lines.push(chalk.yellow(`  ${healthComment}`))
-      } else {
-        lines.push(chalk.red(`  ${healthComment}`))
+      if (personality !== 'default') {
+        lines.push('')
+        lines.push(`  ${formatHealthComment(healthScore, personality)}`)
       }
 
       const duration = Date.now() - startTime
@@ -275,6 +220,7 @@ Examples:
           })
         }
 
+        console.log()
         showNextSteps(suggestions)
       }
 

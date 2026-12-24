@@ -4,7 +4,9 @@
  * Generate meme-style text based on codebase metrics.
  */
 
+import { generateComplexityReport } from './analyzers/complexity.js'
 import type { FileNode, KnowledgeGraph } from './graph/types.js'
+import { codebaseHealthScore } from './health-score.js'
 
 interface MemeTemplate {
   top: string
@@ -115,28 +117,13 @@ function getStats(graph: KnowledgeGraph): CodeStats {
   const nodes = Object.values(graph.nodes)
   const fileNodes = nodes.filter((n) => n.type === 'file')
 
-  let totalComplexity = 0
-  let hotspots = 0
-
-  for (const node of nodes) {
-    if (node.complexity) {
-      totalComplexity += node.complexity
-      if (node.complexity > 15) hotspots++
-    }
-  }
-
-  const avgComplexity = nodes.length > 0 ? totalComplexity / nodes.length : 0
+  const { averageComplexity } = generateComplexityReport(graph)
+  const hotspots = nodes.filter((n) => n.type !== 'file' && (n.complexity ?? 0) > 15).length
   const totalLines = fileNodes.reduce((sum, n) => sum + ((n as FileNode).lineCount || 0), 0)
 
-  // Estimate health (simplified)
-  let health = 100
-  health -= Math.min(30, hotspots * 2)
-  health -= Math.min(20, Math.max(0, avgComplexity - 5) * 2)
-  health = Math.max(0, Math.min(100, health))
-
   return {
-    health: Math.round(health),
-    complexity: Math.round(avgComplexity),
+    health: codebaseHealthScore(graph),
+    complexity: Math.round(averageComplexity),
     files: fileNodes.length,
     lines: totalLines,
     hotspots,

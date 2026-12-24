@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isRecordedGraph } from '../graph/provenance.js'
-import type { KnowledgeGraph } from '../graph/types.js'
+import { GRAPH_VERSION, type KnowledgeGraph } from '../graph/types.js'
 import { buildFileBrief, renderAgentBrief } from './brief.js'
 
 export interface HookInput {
@@ -56,6 +56,8 @@ export function runHook(input: HookInput, seen?: Set<string>): object | null {
   const content = fs.readFileSync(path.join(graphDir, 'graph.json'))
   if (!isRecordedGraph(root, content)) return null
   const graph = JSON.parse(content.toString('utf-8')) as KnowledgeGraph
+  // Another version measured differently; the session-start scan replaces it
+  if (graph.version !== GRAPH_VERSION) return null
   const text = renderAgentBrief(buildFileBrief(graph, root, relative))
   if (!text) return null
 

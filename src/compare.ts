@@ -6,9 +6,10 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { type ComplexityReport, generateComplexityReport } from './analyzers/complexity.js'
+import { generateComplexityReport } from './analyzers/complexity.js'
 import { buildKnowledgeGraph } from './graph/builder.js'
 import { loadGraph } from './graph/persistence.js'
+import { healthScoreFromComplexity } from './health-score.js'
 import { getPersonality } from './personality/modes.js'
 import type { PersonalityMode } from './personality/types.js'
 
@@ -96,14 +97,6 @@ function getChangedFiles(
 }
 
 /**
- * Calculate health score from complexity report
- */
-function calculateHealthScore(report: ComplexityReport): number {
-  const avgComplexity = report.averageComplexity || 1
-  return Math.max(0, Math.min(100, 100 - avgComplexity * 5))
-}
-
-/**
  * Compare current branch against another branch
  */
 export async function compareBranches(
@@ -122,7 +115,7 @@ export async function compareBranches(
   }
 
   const currentReport = generateComplexityReport(currentGraph)
-  const currentHealth = calculateHealthScore(currentReport)
+  const currentHealth = healthScoreFromComplexity(currentReport.averageComplexity)
 
   // Try to get comparison data from the other branch
   let compareHealth = currentHealth // Default to same if we can't compare
@@ -141,7 +134,7 @@ export async function compareBranches(
       try {
         const compareResult = await buildKnowledgeGraph({ rootDir, onProgress: () => {} })
         compareReport = generateComplexityReport(compareResult.graph)
-        compareHealth = calculateHealthScore(compareReport)
+        compareHealth = healthScoreFromComplexity(compareReport.averageComplexity)
       } finally {
         // Always return to original branch if we checked out compare branch
         if (checkedOutCompareBranch) {

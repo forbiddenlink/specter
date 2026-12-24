@@ -19,14 +19,14 @@ import {
   loadTrustedGraph,
   saveGraph,
 } from '../../src/graph/persistence.js'
-import type { GraphMetadata, KnowledgeGraph } from '../../src/graph/types.js'
+import { GRAPH_VERSION, type GraphMetadata, type KnowledgeGraph } from '../../src/graph/types.js'
 
 /**
  * Helper to create a mock knowledge graph for testing
  */
 function createMockGraph(overrides: Partial<KnowledgeGraph> = {}): KnowledgeGraph {
   return {
-    version: '1.0.0',
+    version: GRAPH_VERSION,
     metadata: {
       scannedAt: new Date().toISOString(),
       scanDurationMs: 100,
@@ -376,6 +376,12 @@ describe('Graph Persistence', () => {
 
       const stale = await isGraphStale(tempDir)
       expect(stale).toBe(false)
+    })
+
+    it('should return true for a graph from a version that measured differently', async () => {
+      await fs.writeFile(path.join(tempDir, 'a.ts'), 'export const x = 1;', 'utf-8')
+      await saveGraph(createMockGraph({ version: '1.0.0' }), tempDir)
+      expect(await isGraphStale(tempDir)).toBe(true)
     })
 
     it('should return true when source files are modified after scan', async () => {

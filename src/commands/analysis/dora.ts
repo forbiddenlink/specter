@@ -8,6 +8,7 @@ import type { Command } from 'commander'
 import { calculateDora, formatDora } from '../../dora.js'
 import { exportToPng, getRepoUrl, isPngExportAvailable } from '../../export-png.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner, showShareLinks } from '../types.js'
 
 export function register(program: Command): void {
@@ -66,43 +67,7 @@ export function register(program: Command): void {
           return
         }
 
-        console.log()
-        for (const line of output.split('\n')) {
-          if (line.includes('\u250F') || line.includes('\u2517') || line.includes('\u2503')) {
-            console.log(chalk.bold.cyan(`  ${line}`))
-          } else if (line.startsWith('Overall Performance:')) {
-            if (line.includes('ELITE')) {
-              console.log(chalk.bold.green(`  ${line}`))
-            } else if (line.includes('HIGH')) {
-              console.log(chalk.bold.green(`  ${line}`))
-            } else if (line.includes('MEDIUM')) {
-              console.log(chalk.bold.yellow(`  ${line}`))
-            } else {
-              console.log(chalk.bold.red(`  ${line}`))
-            }
-          } else if (line.includes('\u2B50')) {
-            console.log(chalk.bold.green(`  ${line}`))
-          } else if (line.includes('\uD83D\uDFE2')) {
-            console.log(chalk.green(`  ${line}`))
-          } else if (line.includes('\uD83D\uDFE1')) {
-            console.log(chalk.yellow(`  ${line}`))
-          } else if (line.includes('\uD83D\uDD34')) {
-            console.log(chalk.red(`  ${line}`))
-          } else if (line.startsWith('  [')) {
-            console.log(chalk.cyan(`  ${line}`))
-          } else if (line.startsWith('\u2500') || line.startsWith('Period:')) {
-            console.log(chalk.dim(`  ${line}`))
-          } else if (line.startsWith('Data Summary:') || line.startsWith('Recommendations:')) {
-            console.log(chalk.bold.white(`  ${line}`))
-          } else if (line.includes('\u2022')) {
-            console.log(chalk.italic.yellow(`  ${line}`))
-          } else if (line.includes('\u2728')) {
-            console.log(chalk.bold.green(`  ${line}`))
-          } else {
-            console.log(chalk.white(`  ${line}`))
-          }
-        }
-        console.log()
+        printReport(output)
       } catch (error) {
         if (options.json) {
           outputJsonError('dora', error instanceof Error ? error.message : String(error))

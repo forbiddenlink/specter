@@ -87,8 +87,7 @@ describe('aggregateMetrics', () => {
     expect(result.avgMTTR).toBe(4)
   })
 
-  it('estimates lead time when none is recorded but deploys exist', () => {
-    // hoursInPeriod = 1*7*24 = 168; /deployCount(4)/2 = 21
+  it('reports no lead time when none is recorded, instead of an estimate', () => {
     const result = aggregateMetrics({
       deployCount: 4,
       weeksAnalyzed: 1,
@@ -98,10 +97,10 @@ describe('aggregateMetrics', () => {
       mergeCount: 4,
       recoveryTimes: [],
     })
-    expect(result.avgLeadTime).toBe(21)
+    expect(result.avgLeadTime).toBeNull()
   })
 
-  it('falls back to a 24h MTTR estimate when reverts exist without recovery data', () => {
+  it('reports no recovery time when reverts have no recovery data', () => {
     const result = aggregateMetrics({
       deployCount: 5,
       weeksAnalyzed: 1,
@@ -111,10 +110,10 @@ describe('aggregateMetrics', () => {
       mergeCount: 5,
       recoveryTimes: [],
     })
-    expect(result.avgMTTR).toBe(24)
+    expect(result.avgMTTR).toBeNull()
   })
 
-  it('reports zero MTTR and lead time when there is nothing to measure', () => {
+  it('reports null for every metric when there is nothing to measure', () => {
     const result = aggregateMetrics({
       deployCount: 0,
       weeksAnalyzed: 4,
@@ -124,8 +123,9 @@ describe('aggregateMetrics', () => {
       mergeCount: 0,
       recoveryTimes: [],
     })
-    expect(result.avgLeadTime).toBe(0)
-    expect(result.avgMTTR).toBe(0)
-    expect(result.failureRate).toBe(0)
+    expect(result.deploysPerWeek).toBeNull()
+    expect(result.avgLeadTime).toBeNull()
+    expect(result.avgMTTR).toBeNull()
+    expect(result.failureRate).toBeNull()
   })
 })

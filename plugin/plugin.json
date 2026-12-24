@@ -1,7 +1,7 @@
 {
   "name": "specter",
   "version": "1.0.0",
-  "description": "Give your codebase a voice. A Copilot CLI plugin that builds a knowledge graph and lets you talk to your code.",
+  "description": "Shows what a change can affect, from your code and git history. A Copilot CLI plugin.",
   "author": "Liz Stein",
   "repository": "https://github.com/forbiddenlink/specter",
   "license": "MIT",

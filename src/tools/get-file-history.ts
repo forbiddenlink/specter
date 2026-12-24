@@ -171,13 +171,13 @@ function generateSummary(
   // Churn assessment
   if (data.churnScore > 0.7) {
     parts.push(
-      `\n⚠️ **High churn file** — changes here frequently cause ripple effects. Review carefully.`
+      `\n**High churn file** — changes here frequently cause ripple effects. Review carefully.`
     )
   } else if (data.churnScore > 0.4) {
     parts.push(`\nModerate activity level — this file sees regular updates.`)
   } else if (data.churnScore < 0.1 && data.daysSinceModified > 90) {
     parts.push(
-      `\n💤 This file hasn't been touched in a while. It may be stable, or it may be forgotten.`
+      `\nThis file hasn't been touched in a while. It may be stable, or it may be forgotten.`
     )
   }
 

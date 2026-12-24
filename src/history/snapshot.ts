@@ -7,6 +7,7 @@
 import { simpleGit } from 'simple-git'
 import { COMPLEXITY_THRESHOLDS, getComplexityCategory } from '../analyzers/complexity.js'
 import type { KnowledgeGraph } from '../graph/types.js'
+import { healthScoreFromComplexity } from '../health-score.js'
 import type { HealthSnapshot } from './types.js'
 
 /**
@@ -49,21 +50,22 @@ export async function createSnapshot(graph: KnowledgeGraph): Promise<HealthSnaps
   // Count hotspots (complexity > 15)
   const hotspotCount = complexities.filter((c) => c > COMPLEXITY_THRESHOLDS.high - 5).length
 
-  // Calculate health score (0-100)
-  // Formula: Start at 100, subtract based on complexity and hotspots
-  let healthScore = 100
-  healthScore -= avgComplexity * 3 // Subtract 3 points per avg complexity
-  healthScore -= hotspotCount * 2 // Subtract 2 points per hotspot
-  healthScore -= distribution.veryHigh * 5 // Penalize very high complexity functions
-  healthScore = Math.max(0, Math.min(100, Math.round(healthScore)))
+  const healthScore = healthScoreFromComplexity(avgComplexity)
 
   const now = new Date()
   const timestamp = now.toISOString()
+
+  const files: Record<string, number> = {}
+  for (const node of Object.values(graph.nodes)) {
+    if (node.type === 'file') files[node.filePath] = node.complexity ?? 0
+  }
 
   return {
     id: timestamp,
     timestamp,
     commitHash,
+    measuredWith: graph.version,
+    files,
     metrics: {
       fileCount: graph.metadata.fileCount,
       totalLines: graph.metadata.totalLines,

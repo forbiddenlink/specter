@@ -14,6 +14,7 @@ vi.mock('../src/history/storage.js', () => ({
 }))
 
 import { loadSnapshots } from '../src/history/storage.js'
+import type { HealthSnapshot } from '../src/history/types.js'
 import { analyzeVelocity, formatVelocity, type VelocityResult } from '../src/velocity.js'
 
 const mockLoadSnapshots = vi.mocked(loadSnapshots)
@@ -87,6 +88,48 @@ describe('analyzeVelocity (no history)', () => {
   })
 })
 
+describe('analyzeVelocity (with history)', () => {
+  const snapshot = (timestamp: string, files: Record<string, number>): HealthSnapshot => ({
+    id: timestamp,
+    timestamp,
+    files,
+    metrics: {
+      fileCount: 2,
+      totalLines: 200,
+      avgComplexity: 1,
+      maxComplexity: 1,
+      hotspotCount: 0,
+      healthScore: 90,
+    },
+    distribution: { low: 0, medium: 0, high: 0, veryHigh: 0 },
+  })
+  const now = graph([fileNode('grew.ts', 20), fileNode('same.ts', 30), fileNode('new.ts', 5)])
+
+  it('compares each file with its own recorded complexity', async () => {
+    mockLoadSnapshots.mockResolvedValue([
+      snapshot('2026-01-15T00:00:00.000Z', { 'grew.ts': 20, 'same.ts': 30, 'new.ts': 5 }),
+      snapshot('2026-01-01T00:00:00.000Z', { 'grew.ts': 10, 'same.ts': 30, 'gone.ts': 7 }),
+    ])
+    const velocity = await analyzeVelocity('/test', now)
+
+    expect(velocity.fastestGrowing.map((f) => [f.path, f.previousComplexity, f.delta])).toEqual([
+      ['grew.ts', 10, 10],
+    ])
+    expect(velocity.fastestImproving).toEqual([])
+    expect(velocity.overallVelocity).toBe(4) // 47 to 55 over two weeks
+  })
+
+  it('gives no rate when all scans are from one day', async () => {
+    mockLoadSnapshots.mockResolvedValue([
+      snapshot('2026-01-01T10:00:00.000Z', { 'grew.ts': 20 }),
+      snapshot('2026-01-01T09:00:00.000Z', { 'grew.ts': 10 }),
+    ])
+    const velocity = await analyzeVelocity('/test', now)
+    expect(velocity.files).toEqual([])
+    expect(formatVelocity(velocity)).toContain('INSUFFICIENT DATA')
+  })
+})
+
 function result(overrides: Partial<VelocityResult> = {}): VelocityResult {
   return {
     files: [],
@@ -106,7 +149,7 @@ describe('formatVelocity', () => {
   it('renders an insufficient-data message when there are fewer than 2 snapshots', () => {
     const out = formatVelocity(result({ snapshotCount: 1 }))
     expect(out).toContain('INSUFFICIENT DATA')
-    expect(out).toContain('Need at least 2 snapshots')
+    expect(out).toContain('Need two scans at least a day apart')
   })
 
   it('renders overall velocity, projection, and fastest-growing files', () => {

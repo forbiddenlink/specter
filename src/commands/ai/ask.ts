@@ -3,55 +3,14 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { askCodebase, formatAsk } from '../../ask.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import type { PersonalityMode } from '../../personality/types.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
-
-const ASK_LINE_PATTERNS: Array<{
-  test: (line: string) => boolean
-  style: (line: string) => string
-}> = [
-  {
-    test: (l) => l.includes('┏') || l.includes('┗') || l.includes('┃'),
-    style: (l) => chalk.bold.cyan(`  ${l}`),
-  },
-  { test: (l) => l.startsWith('Q:'), style: (l) => chalk.bold.yellow(`  ${l}`) },
-  { test: (l) => l.startsWith('A:'), style: (l) => chalk.bold.green(`  ${l}`) },
-  { test: (l) => l.startsWith('📁 Relevant'), style: (l) => chalk.bold.magenta(`  ${l}`) },
-  {
-    test: (l) => l.startsWith('Confidence:') && l.includes('█'),
-    style: (l) => chalk.green(`  ${l}`),
-  },
-  {
-    test: (l) => l.startsWith('Confidence:') && l.includes('▓'),
-    style: (l) => chalk.yellow(`  ${l}`),
-  },
-  { test: (l) => l.startsWith('Confidence:'), style: (l) => chalk.red(`  ${l}`) },
-  { test: (l) => l.startsWith('─') || l.startsWith('━'), style: (l) => chalk.dim(`  ${l}`) },
-  {
-    test: (l) => l.startsWith('   📂') || l.startsWith('   📄'),
-    style: (l) => chalk.cyan(`  ${l}`),
-  },
-  {
-    test: (l) => l.startsWith('   🔣') || l.startsWith('   📦'),
-    style: (l) => chalk.green(`  ${l}`),
-  },
-  {
-    test: (l) => l.startsWith('   📋') || l.startsWith('   •'),
-    style: (l) => chalk.blue(`  ${l}`),
-  },
-  { test: (l) => l.includes('*'), style: (l) => chalk.italic.dim(`  ${l}`) },
-]
-
-function colorizeAskOutputLine(line: string): string {
-  const match = ASK_LINE_PATTERNS.find((pattern) => pattern.test(line))
-  return match ? match.style(line) : chalk.white(`  ${line}`)
-}
 
 export function register(program: Command): void {
   program
@@ -108,13 +67,7 @@ Examples:
         return
       }
 
-      const output = formatAsk(result)
-
-      console.log()
-      for (const line of output.split('\n')) {
-        console.log(colorizeAskOutputLine(line))
-      }
-      console.log()
+      printReport(formatAsk(result))
 
       // Show next steps suggestions
       if (!options.json) {

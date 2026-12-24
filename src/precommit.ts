@@ -6,6 +6,7 @@
  */
 
 import { type SimpleGit, simpleGit } from 'simple-git'
+import { worstFunction } from './analyzers/complexity.js'
 import type { GraphNode, KnowledgeGraph } from './graph/types.js'
 
 export interface PrecommitFile {
@@ -83,9 +84,10 @@ function assessGraphBasedRisk(
   if (!node) return { risk, reasons }
 
   // Check complexity
-  if (node.complexity !== undefined && node.complexity > 20) {
+  const worst = worstFunction(graph, node.filePath)
+  if (worst && worst.complexity > 20) {
     risk = 'high'
-    reasons.push('High complexity file')
+    reasons.push(`High complexity (${worst.name}: ${worst.complexity})`)
   }
 
   // Check dependents

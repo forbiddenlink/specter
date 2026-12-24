@@ -6,6 +6,7 @@
  */
 
 import { type SimpleGit, simpleGit } from 'simple-git'
+import { type GitPerson, mergeIdentities } from './analyzers/git-history.js'
 import type { KnowledgeGraph } from './graph/types.js'
 
 export interface Expert {
@@ -30,92 +31,91 @@ export interface WhoResult {
   suggestions: string[]
 }
 
+interface AuthorStats {
+  name: string
+  email: string
+  commits: number
+  linesChanged: number
+  lastTouch: string
+}
+
+const AUTHOR_FORMAT = '%x1e%aN%x1f%aE%x1f%aI'
+
 /**
- * Analyze who knows the most about a file
- */
-/**
- * Get author contribution statistics from git log
+ * Commits and changed lines per person for one file
  */
 async function getAuthorStats(
   git: SimpleGit,
-  filePath: string
-): Promise<Map<string, { name: string; email: string; commits: number; lastTouch: string }>> {
-  const log = await git.log({ file: filePath, maxCount: 100 })
+  filePath: string,
+  personFor: (name: string, email: string) => GitPerson
+): Promise<AuthorStats[]> {
+  const raw = await git.raw([
+    'log',
+    '--numstat',
+    `--format=${AUTHOR_FORMAT}`,
+    '--max-count=100',
+    '--',
+    filePath,
+  ])
+  const authors = new Map<string, AuthorStats>()
 
-  if (log.total === 0) {
-    return new Map()
-  }
+  // Newest first, so the first commit seen for a person is their latest
+  for (const record of raw.split('\x1e')) {
+    const [header = '', ...changes] = record.split('\n')
+    const [name, email, date] = header.split('\x1f')
+    if (!date) continue
 
-  const authorStats = new Map<
-    string,
-    { name: string; email: string; commits: number; lastTouch: string }
-  >()
-
-  for (const commit of log.all) {
-    const key = commit.author_email
-    const existing = authorStats.get(key)
-
-    if (existing) {
-      existing.commits++
-      if (new Date(commit.date) > new Date(existing.lastTouch)) {
-        existing.lastTouch = commit.date
-      }
-    } else {
-      authorStats.set(key, {
-        name: commit.author_name,
-        email: commit.author_email,
-        commits: 1,
-        lastTouch: commit.date,
-      })
+    const person = personFor(name ?? '', email ?? '')
+    const key = person.email || person.name
+    let stats = authors.get(key)
+    if (!stats) {
+      stats = { ...person, commits: 0, linesChanged: 0, lastTouch: date }
+      authors.set(key, stats)
+    }
+    stats.commits++
+    for (const change of changes) {
+      const match = change.match(/^(\d+)\t(\d+)\t/)
+      if (match) stats.linesChanged += Number(match[1]) + Number(match[2])
     }
   }
 
-  return authorStats
+  return [...authors.values()]
 }
 
 /**
- * Get line change statistics from git numstat
+ * Everyone who has committed to the repo, with one entry per person
  */
-async function getAuthorLines(git: SimpleGit, filePath: string): Promise<Map<string, number>> {
-  const authorLines = new Map<string, number>()
-  try {
-    const numstat = await git.raw(['log', '--numstat', '--format=%ae', '--', filePath])
-
-    let currentAuthor = ''
-    for (const line of numstat.split('\n')) {
-      if (line.includes('@')) {
-        currentAuthor = line.trim()
-      } else if (line.match(/^\d+\s+\d+/)) {
-        const match = line.match(/^(\d+)\s+(\d+)/)
-        const addedStr = match?.[1]
-        const removedStr = match?.[2]
-        if (match && currentAuthor && addedStr && removedStr) {
-          const added = parseInt(addedStr, 10) || 0
-          const removed = parseInt(removedStr, 10) || 0
-          authorLines.set(currentAuthor, (authorLines.get(currentAuthor) || 0) + added + removed)
-        }
-      }
-    }
-  } catch {
-    // Fallback: use commit count estimate
-  }
-  return authorLines
+async function getRepoPeople(
+  git: SimpleGit
+): Promise<{ personFor: (name: string, email: string) => GitPerson; count: number }> {
+  const raw = await git.raw(['log', '--format=%aN%x1f%aE'])
+  const people = raw
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [name = '', email = ''] = line.split('\x1f')
+      return { name, email }
+    })
+  const personFor = mergeIdentities(people)
+  const count = new Set(
+    people.map((p) => {
+      const person = personFor(p.name, p.email)
+      return person.email || person.name
+    })
+  ).size
+  return { personFor, count }
 }
 
 /**
  * Build expert list from author stats
  */
-function buildExpertList(
-  authorStats: Map<string, { name: string; email: string; commits: number; lastTouch: string }>,
-  authorLines: Map<string, number>,
-  totalCommits: number
-): Expert[] {
+function buildExpertList(authorStats: AuthorStats[]): Expert[] {
+  const totalCommits = authorStats.reduce((sum, s) => sum + s.commits, 0)
   const experts: Expert[] = []
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
 
-  for (const [email, stats] of authorStats.entries()) {
+  for (const stats of authorStats) {
     const commitPercentage = stats.commits / totalCommits
-    const linesChanged = authorLines.get(email) || stats.commits * 20
     const recentActivity = new Date(stats.lastTouch) > thirtyDaysAgo
 
     let expertise: Expert['expertise']
@@ -128,11 +128,7 @@ function buildExpertList(
     }
 
     experts.push({
-      name: stats.name,
-      email: stats.email,
-      commits: stats.commits,
-      linesChanged,
-      lastTouch: stats.lastTouch,
+      ...stats,
       expertise,
       recentActivity,
     })
@@ -157,7 +153,8 @@ async function findRelatedExperts(
   git: SimpleGit,
   graph: KnowledgeGraph,
   filePath: string,
-  primaryExperts: Expert[]
+  primaryExperts: Expert[],
+  personFor: (name: string, email: string) => GitPerson
 ): Promise<Array<{ file: string; expert: string; reason: string }>> {
   const relatedExperts: Array<{ file: string; expert: string; reason: string }> = []
 
@@ -185,7 +182,8 @@ async function findRelatedExperts(
         // Find most frequent author
         const authorCounts = new Map<string, number>()
         for (const commit of relatedLog.all) {
-          authorCounts.set(commit.author_name, (authorCounts.get(commit.author_name) || 0) + 1)
+          const { name } = personFor(commit.author_name, commit.author_email)
+          authorCounts.set(name, (authorCounts.get(name) || 0) + 1)
         }
 
         const topAuthor = [...authorCounts.entries()].sort((a, b) => b[1] - a[1])[0]
@@ -208,11 +206,16 @@ async function findRelatedExperts(
 /**
  * Generate suggestions based on expert analysis
  */
-function generateSuggestions(experts: Expert[]): string[] {
+function generateSuggestions(experts: Expert[], repoPeople: number): string[] {
   const suggestions: string[] = []
 
   if (experts.length === 0) {
     suggestions.push('No contributors found for this file.')
+    return suggestions
+  }
+
+  if (repoPeople === 1) {
+    suggestions.push('One person made every commit in this repository.')
     return suggestions
   }
 
@@ -228,11 +231,11 @@ function generateSuggestions(experts: Expert[]): string[] {
   }
 
   if (experts.length === 1) {
-    suggestions.push('⚠️ Single point of knowledge - consider pairing.')
+    suggestions.push('Only one person has changed this file.')
   }
 
   if (experts.every((e) => !e.recentActivity)) {
-    suggestions.push('⚠️ No recent activity - knowledge may be stale.')
+    suggestions.push('Nobody has changed this file in the last 30 days.')
   }
 
   return suggestions
@@ -269,10 +272,12 @@ export async function findExperts(
   const actualPath = fileNode?.filePath || filePath
 
   try {
-    // Get author statistics
-    const authorStats = await getAuthorStats(git, actualPath)
+    const { personFor, count: repoPeople } = await getRepoPeople(git)
 
-    if (authorStats.size === 0) {
+    // Get author statistics
+    const authorStats = await getAuthorStats(git, actualPath, personFor)
+
+    if (authorStats.length === 0) {
       return {
         filePath: actualPath,
         exists: false,
@@ -282,18 +287,14 @@ export async function findExperts(
       }
     }
 
-    // Get line statistics
-    const authorLines = await getAuthorLines(git, actualPath)
-
     // Build expert list
-    const totalCommits = [...authorStats.values()].reduce((sum, s) => sum + s.commits, 0)
-    const experts = buildExpertList(authorStats, authorLines, totalCommits)
+    const experts = buildExpertList(authorStats)
 
     // Find related experts
-    const relatedExperts = await findRelatedExperts(git, graph, actualPath, experts)
+    const relatedExperts = await findRelatedExperts(git, graph, actualPath, experts, personFor)
 
     // Generate suggestions
-    const suggestions = generateSuggestions(experts)
+    const suggestions = generateSuggestions(experts, repoPeople)
 
     return {
       filePath: actualPath,
@@ -358,7 +359,7 @@ export function formatWho(result: WhoResult): string {
     })
 
     lines.push(`${rank} ${expert.name}`)
-    lines.push(`   ${badge} | ${expert.commits} commits | ~${expert.linesChanged} lines`)
+    lines.push(`   ${badge} | ${expert.commits} commits | ${expert.linesChanged} lines changed`)
     lines.push(`   Last touch: ${lastTouchDate}${expert.recentActivity ? ' (recent)' : ''}`)
     lines.push('')
   }

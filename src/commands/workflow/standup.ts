@@ -3,11 +3,11 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { formatStandup, generateStandup } from '../../standup.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -45,24 +45,6 @@ export function register(program: Command): void {
 
       const output = formatStandup(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('STANDUP') || line.includes('📋')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (line.includes('Done') || line.includes('Completed')) {
-          console.log(chalk.bold.green(`  ${line}`))
-        } else if (line.includes('In Progress') || line.includes('Working')) {
-          console.log(chalk.bold.yellow(`  ${line}`))
-        } else if (line.includes('Blocked') || line.includes('Issues')) {
-          console.log(chalk.bold.red(`  ${line}`))
-        } else if (line.startsWith('─')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.startsWith('  •') || line.startsWith('  -')) {
-          console.log(chalk.white(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
     })
 }

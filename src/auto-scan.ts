@@ -8,8 +8,9 @@
 import chalk from 'chalk'
 import ora from 'ora'
 import { buildKnowledgeGraph } from './graph/builder.js'
+import { hasMeasuredCode } from './graph/languages.js'
 import { graphExists, loadGraph, loadMetadata, saveGraph } from './graph/persistence.js'
-import type { KnowledgeGraph } from './graph/types.js'
+import { GRAPH_VERSION, type KnowledgeGraph } from './graph/types.js'
 import { acquireScanLock, releaseScanLock } from './scan-lock.js'
 
 /**
@@ -33,34 +34,63 @@ function formatAge(ms: number): string {
 const STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000 // 24 hours
 
 /**
+ * Say why a health score is missing, and return true, when nothing in the scan can be
+ * measured for complexity. Without this an all-Python repository would score 100.
+ */
+export function reportUnmeasured(graph: KnowledgeGraph): boolean {
+  if (hasMeasuredCode(graph)) return false
+  console.error(
+    chalk.yellow('Not measured: complexity and imports are read in TypeScript and JavaScript only.')
+  )
+  console.error(
+    chalk.dim('Try `specter brief <file>` or `specter coupling`, which use git history.')
+  )
+  process.exitCode = 1
+  return true
+}
+
+/**
  * Ensure a knowledge graph is available, auto-scanning if needed.
  *
- * 1. If no graph exists, runs a scan automatically.
+ * 1. If no graph exists, or another Specter version wrote it, runs a scan automatically.
  * 2. If the graph is older than 24 hours, prints a non-blocking stale warning.
- * 3. Returns the loaded graph or null on failure.
+ * 3. With `measured`, returns null when the code cannot be measured (see reportUnmeasured).
+ * 4. Returns the loaded graph or null on failure.
  */
 export async function ensureGraph(
+  rootDir: string,
+  options?: { json?: boolean; quiet?: boolean; measured?: boolean }
+): Promise<KnowledgeGraph | null> {
+  const graph = await loadOrScan(rootDir, options)
+  return graph && options?.measured && reportUnmeasured(graph) ? null : graph
+}
+
+async function loadOrScan(
   rootDir: string,
   options?: { json?: boolean; quiet?: boolean }
 ): Promise<KnowledgeGraph | null> {
   const json = options?.json ?? false
   const quiet = options?.quiet ?? false
 
-  const exists = await graphExists(rootDir)
+  const existing = (await graphExists(rootDir)) ? await loadGraph(rootDir) : undefined
+  const outdated = existing != null && existing.version !== GRAPH_VERSION
 
-  if (!exists) {
-    // Auto-scan: no graph found
+  if (existing === undefined || outdated) {
     const lockAcquired = await acquireScanLock(rootDir)
     if (!lockAcquired) {
       // Another scan is running — try to load whatever graph exists
       if (!json && !quiet) {
-        console.error(chalk.dim('\u26A0 Another scan is in progress. Waiting...'))
+        console.error(chalk.dim('Another scan is in progress. Waiting...'))
       }
       return null
     }
 
     if (!json && !quiet) {
-      const spinner = ora('No analysis found. Scanning your codebase...').start()
+      const spinner = ora(
+        outdated
+          ? 'Specter has changed since the last scan. Scanning again...'
+          : 'No analysis found. Scanning your codebase...'
+      ).start()
 
       try {
         const result = await buildKnowledgeGraph({
@@ -133,7 +163,7 @@ export async function ensureGraph(
   }
 
   // Graph exists -- load it
-  const graph = await loadGraph(rootDir)
+  const graph = existing
 
   if (!graph) {
     return null
@@ -147,7 +177,7 @@ export async function ensureGraph(
 
     if (age > STALE_THRESHOLD_MS) {
       const ageStr = formatAge(age)
-      const warning = chalk.dim(`\u26A0 Analysis is ${ageStr}. Run \`specter scan\` to refresh.`)
+      const warning = chalk.dim(`Analysis is ${ageStr}. Run \`specter scan\` to refresh.`)
 
       if (json) {
         // In JSON mode, write warning to stderr so it doesn't pollute JSON output

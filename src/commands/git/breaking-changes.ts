@@ -7,6 +7,7 @@ import chalk from 'chalk'
 import type { Command } from 'commander'
 import { detectBreakingChanges, formatBreakingChanges } from '../../breaking-changes.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -35,23 +36,7 @@ export function register(program: Command): void {
 
         const output = formatBreakingChanges(result)
 
-        console.log()
-        for (const line of output.split('\n')) {
-          if (line.includes('BREAKING CHANGES') || line.includes('⚠️')) {
-            console.log(chalk.bold.red(`  ${line}`))
-          } else if (line.includes('No breaking changes')) {
-            console.log(chalk.bold.green(`  ${line}`))
-          } else if (line.includes('removed') || line.includes('deleted')) {
-            console.log(chalk.red(`  ${line}`))
-          } else if (line.includes('changed') || line.includes('modified')) {
-            console.log(chalk.yellow(`  ${line}`))
-          } else if (line.startsWith('─')) {
-            console.log(chalk.dim(`  ${line}`))
-          } else {
-            console.log(chalk.white(`  ${line}`))
-          }
-        }
-        console.log()
+        printReport(output)
       } catch (error) {
         spinner?.fail('Failed to detect breaking changes')
         if (options.json) {

@@ -156,7 +156,7 @@ describe('runFirstTimeExperience', () => {
     // Should print the curated summary (check for key output markers)
     expect(consoleSpy).toHaveBeenCalled()
     const allOutput = consoleSpy.mock.calls.map((c) => c.join(' ')).join('\n')
-    expect(allOutput).toContain('Codebase at a Glance')
+    expect(allOutput).toContain('Your codebase at a glance')
   })
 
   it('returns true with error message when scan fails', async () => {

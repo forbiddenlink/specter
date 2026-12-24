@@ -27,7 +27,7 @@ inputs:
 
 outputs:
   health-score:
-    description: 'Overall codebase health score (0-100)'
+    description: 'Overall codebase health score (0-100), or unknown when it was not measured'
     value: ${{ steps.analysis.outputs.health_score }}
   risk-level:
     description: 'PR risk level (low, medium, high, critical)'
@@ -69,14 +69,18 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         # Generate JSON report for parsing
-        specter report --json --quick > /tmp/specter-report.json
+        # It exits 1 when the repo has no TypeScript or JavaScript to measure
+        if ! specter report --json --quick > /tmp/specter-report.json; then
+          echo "::warning::Health was not measured"
+          echo '{}' > /tmp/specter-report.json
+        fi
 
         # Extract metrics from report
         HEALTH_SCORE=$(cat /tmp/specter-report.json | node -e "
           const fs = require('fs');
           const data = JSON.parse(fs.readFileSync('/dev/stdin', 'utf8'));
-          console.log(data.health?.score || 0);
-        " 2>/dev/null || echo "0")
+          console.log(data.health?.score ?? 'unknown');
+        " 2>/dev/null || echo "unknown")
 
         # Analyze the PR diff, not the runner's empty staging area
         case "$INPUT_BASE_REF" in

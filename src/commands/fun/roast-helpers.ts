@@ -12,7 +12,7 @@ export interface RoastData {
   busFactor: {
     analyzed: boolean
     topOwners: Array<{ name: string; percentage: number }>
-    overallBusFactor: number
+    overallBusFactor: number | null
     criticalAreas?: unknown[]
   }
   stats: { fileCount: number; totalLines: number }
@@ -92,6 +92,8 @@ export function roastBusFactor(data: RoastData): string[] {
   if (topOwner.percentage > 60) {
     lines.push(chalk.white(`  ${topOwner.name} owns ${topOwner.percentage}% of your codebase.`))
     lines.push(chalk.dim('  Hope they like their job here. Forever.'))
+  } else if (data.busFactor.overallBusFactor === null) {
+    lines.push(chalk.white('  Nobody knows who wrote this. Git certainly has no idea.'))
   } else if (data.busFactor.overallBusFactor < 2) {
     lines.push(
       chalk.white(

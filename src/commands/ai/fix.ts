@@ -18,42 +18,8 @@ import { runInteractiveFix } from '../../fix-interactive.js'
 import { loadGraph } from '../../graph/persistence.js'
 import type { KnowledgeGraph } from '../../graph/types.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
-
-const FIX_LINE_PATTERNS: Array<{
-  test: (line: string) => boolean
-  style: (line: string) => string
-}> = [
-  { test: (l) => l.includes('\u{1F527}'), style: (l) => chalk.bold.cyan(l) },
-  { test: (l) => l.includes('\u2550'), style: (l) => chalk.magenta(l) },
-  {
-    test: (l) => l.includes('\u{1F534}') || l.includes('CRITICAL'),
-    style: (l) => chalk.bold.red(l),
-  },
-  { test: (l) => l.includes('\u{1F7E1}') || l.includes('WARNING'), style: (l) => chalk.yellow(l) },
-  { test: (l) => l.includes('\u{1F480}') || l.includes('INFO'), style: (l) => chalk.dim(l) },
-  { test: (l) => l.includes('\u2705'), style: (l) => chalk.green(l) },
-  { test: (l) => l.includes('\u2500'), style: (l) => chalk.dim(l) },
-  { test: (l) => l.startsWith('  Run:'), style: (l) => chalk.cyan(l) },
-  { test: (l) => l.startsWith('  Summary:'), style: (l) => chalk.bold.white(l) },
-  {
-    test: (l) => l.startsWith('     ') && (l.includes('Extract') || l.includes('Lines')),
-    style: (l) => chalk.cyan(l),
-  },
-  { test: (l) => l.includes('Expected result:'), style: (l) => chalk.green(l) },
-]
-
-function colorizeOutputLine(line: string): string {
-  const match = FIX_LINE_PATTERNS.find((pattern) => pattern.test(line))
-  return match ? match.style(line) : chalk.white(line)
-}
-
-function printColorizedOutput(output: string): void {
-  console.log()
-  for (const line of output.split('\n')) {
-    console.log(colorizeOutputLine(line))
-  }
-}
 
 async function handleAllFilesMode(
   rootDir: string,
@@ -73,7 +39,7 @@ async function handleAllFilesMode(
     return
   }
 
-  printColorizedOutput(formatFixAll(results))
+  printReport(formatFixAll(results))
 }
 
 async function handleSingleFileMode(
@@ -108,9 +74,7 @@ async function handleSingleFileMode(
     })
 
     if (session.applied > 0) {
-      console.log(
-        chalk.cyan('  🔄 Fixes applied! Run `specter scan` to update the knowledge graph.')
-      )
+      console.log(chalk.cyan('  Fixes applied! Run `specter scan` to update the knowledge graph.'))
       console.log()
     }
     return null
@@ -193,7 +157,7 @@ Use interactive mode to safely apply suggested refactorings step-by-step.
         spinner?.stop()
         const result = await handleSingleFileMode(file, rootDir, graph, severity, options)
         if (result) {
-          printColorizedOutput(formatFix(result))
+          printReport(formatFix(result))
 
           // Show next steps suggestions
           if (!options.json) {

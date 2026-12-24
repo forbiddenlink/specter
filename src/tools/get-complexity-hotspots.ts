@@ -25,7 +25,7 @@ export interface Input {
 }
 
 export interface ComplexityHotspotsResult {
-  hotspots: Array<ComplexityHotspot & { emoji: string }>
+  hotspots: ComplexityHotspot[]
   summary: string
   stats: {
     total: number
@@ -70,7 +70,7 @@ export function execute(graph: KnowledgeGraph, input: Input): ComplexityHotspots
 }
 
 function generateSummary(
-  hotspots: Array<ComplexityHotspot & { emoji: string }>,
+  hotspots: ComplexityHotspot[],
   stats: { total: number; avgComplexity: number; maxComplexity: number },
   threshold: number
 ): string {
@@ -91,11 +91,11 @@ function generateSummary(
     const worst = hotspots[0]
     if (worst) {
       parts.push(`\nMy most complex ${worst.type} is **${worst.name}** in ${worst.filePath}:`)
-      parts.push(`- Complexity: ${worst.emoji} ${worst.complexity}`)
+      parts.push(`- Complexity: ${worst.complexity}`)
       parts.push(`- Lines: ${worst.lineStart}-${worst.lineEnd}`)
 
       if (worst.complexity > COMPLEXITY_THRESHOLDS.high) {
-        parts.push(`\n⚠️ This is concerningly high. Consider breaking it into smaller functions.`)
+        parts.push(`\nThis is concerningly high. Consider breaking it into smaller functions.`)
       }
     }
 
@@ -103,7 +103,7 @@ function generateSummary(
     if (hotspots.length > 1) {
       parts.push(`\nOther hotspots:`)
       for (const h of hotspots.slice(1, 5)) {
-        parts.push(`- ${h.emoji} ${h.name} (${h.filePath}) — ${h.complexity}`)
+        parts.push(`- ${h.name} (${h.filePath}) — ${h.complexity}`)
       }
       if (hotspots.length > 5) {
         parts.push(`- ...and ${hotspots.length - 5} more`)

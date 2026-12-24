@@ -90,4 +90,18 @@ describe('generateComment', () => {
     })
     expect(md).not.toContain('<img')
   })
+
+  it('says a missing health score was not measured, and still shows a real 0', () => {
+    const args = {
+      riskLevel: 'low',
+      reviewMinutes: 5,
+      precommitFile: null,
+      predictFile: null,
+      reportFile: null,
+    }
+    expect(generateComment({ ...args, healthScore: null })).toContain(
+      '| Health Score | Not measured |'
+    )
+    expect(generateComment({ ...args, healthScore: 0 })).toContain('| Health Score | 0/100 ')
+  })
 })

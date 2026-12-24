@@ -3,11 +3,11 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { loadGraph } from '../../graph/persistence.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { formatPrecommit, runPrecommitCheck } from '../../precommit.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -48,33 +48,7 @@ export function register(program: Command): void {
 
       const output = formatPrecommit(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('┏') || line.includes('┗') || line.includes('┃')) {
-          const color =
-            result.status === 'pass'
-              ? chalk.bold.green
-              : result.status === 'warn'
-                ? chalk.bold.yellow
-                : chalk.bold.red
-          console.log(color(`  ${line}`))
-        } else if (line.includes('HIGH RISK')) {
-          console.log(chalk.bold.red(`  ${line}`))
-        } else if (line.includes('MEDIUM RISK')) {
-          console.log(chalk.bold.yellow(`  ${line}`))
-        } else if (line.includes('LOW RISK')) {
-          console.log(chalk.bold.green(`  ${line}`))
-        } else if (line.includes('SUGGESTIONS')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (line.startsWith('─') || line.startsWith('━')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.startsWith('  •')) {
-          console.log(chalk.white(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
 
       // Exit with error code if high-risk changes detected
       if (exitCode && result.status === 'fail') {

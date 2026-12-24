@@ -180,53 +180,24 @@ export interface AggregateMetricsInput {
 }
 
 export interface AggregateMetrics {
-  deploysPerWeek: number
-  avgLeadTime: number
-  failureRate: number
-  avgMTTR: number
+  deploysPerWeek: number | null
+  avgLeadTime: number | null
+  failureRate: number | null
+  avgMTTR: number | null
 }
 
+/**
+ * A metric with nothing to measure is null, never an estimate.
+ */
 export function aggregateMetrics(input: AggregateMetricsInput): AggregateMetrics {
-  const {
-    deployCount,
-    weeksAnalyzed,
-    leadTimes,
-    commitCount,
-    revertCount,
-    mergeCount,
-    recoveryTimes,
-  } = input
-
-  // Deployment frequency
-  const deploysPerWeek = deployCount / weeksAnalyzed
-
-  // Average lead time
-  let avgLeadTime = 0
-  if (leadTimes.length > 0) {
-    avgLeadTime = leadTimes.reduce((sum, t) => sum + t, 0) / leadTimes.length
-  } else if (commitCount > 0 && deployCount > 0) {
-    // Estimate if no data
-    const hoursInPeriod = weeksAnalyzed * 7 * 24
-    avgLeadTime = hoursInPeriod / deployCount / 2
-  }
-
-  // Change failure rate
-  const totalChanges = Math.max(mergeCount, deployCount, 1)
-  const failureRate = (revertCount / totalChanges) * 100
-
-  // MTTR
-  let avgMTTR = 0
-  if (recoveryTimes.length > 0) {
-    avgMTTR = recoveryTimes.reduce((sum, t) => sum + t, 0) / recoveryTimes.length
-  } else if (revertCount > 0) {
-    // Estimate if we have reverts but can't find recovery
-    avgMTTR = 24
-  }
+  const { deployCount, weeksAnalyzed, leadTimes, revertCount, mergeCount, recoveryTimes } = input
+  const mean = (values: number[]): number | null =>
+    values.length > 0 ? values.reduce((sum, v) => sum + v, 0) / values.length : null
 
   return {
-    deploysPerWeek,
-    avgLeadTime,
-    failureRate,
-    avgMTTR,
+    deploysPerWeek: deployCount > 0 ? deployCount / weeksAnalyzed : null,
+    avgLeadTime: mean(leadTimes),
+    failureRate: deployCount > 0 ? (revertCount / Math.max(mergeCount, deployCount)) * 100 : null,
+    avgMTTR: mean(recoveryTimes),
   }
 }

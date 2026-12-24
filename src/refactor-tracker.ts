@@ -11,6 +11,7 @@ import path from 'node:path'
 import chalk from 'chalk'
 import { generateComplexityReport } from './analyzers/complexity.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { healthScoreFromComplexity } from './health-score.js'
 
 const BASELINE_FILE = 'refactor-baseline.json'
 
@@ -25,7 +26,7 @@ interface Baseline {
 
 export async function saveBaseline(rootDir: string, graph: KnowledgeGraph): Promise<Baseline> {
   const report = generateComplexityReport(graph)
-  const healthScore = Math.max(0, 100 - report.averageComplexity * 5)
+  const healthScore = healthScoreFromComplexity(report.averageComplexity)
 
   // Build per-file complexity map (max complexity per file, excluding file nodes)
   const fileComplexities: Record<string, number> = {}
@@ -87,7 +88,7 @@ export interface RefactorDelta {
 
 export function compareToBaseline(baseline: Baseline, currentGraph: KnowledgeGraph): RefactorDelta {
   const report = generateComplexityReport(currentGraph)
-  const currentHealth = Math.max(0, Math.round(100 - report.averageComplexity * 5))
+  const currentHealth = healthScoreFromComplexity(report.averageComplexity)
 
   // Build current per-file complexity map
   const currentFileComplexities: Record<string, number> = {}

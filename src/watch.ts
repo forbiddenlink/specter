@@ -153,33 +153,26 @@ function formatChangeNotification(
   }
 
   const timestamp = chalk.dim(`[${new Date().toLocaleTimeString()}]`)
-  let emoji = '📝'
   let message = ''
   let color = chalk.white
 
   if (type === 'added') {
-    emoji = '✨'
     message = getMessage(mode, 'added', fileName)
     color = chalk.green
   } else if (type === 'deleted') {
-    emoji = '🗑️'
     message = getMessage(mode, 'deleted', fileName)
     color = chalk.dim
   } else if (linesDelta && Math.abs(linesDelta) > 10) {
     if (linesDelta > 50) {
-      emoji = '📈'
       message = getMessage(mode, 'largeGrowth', fileName, linesDelta)
       color = chalk.yellow
     } else if (linesDelta > 0) {
-      emoji = '📊'
       message = getMessage(mode, 'growth', fileName, linesDelta)
       color = chalk.cyan
     } else if (linesDelta < -50) {
-      emoji = '🧹'
       message = getMessage(mode, 'largeShrink', fileName, Math.abs(linesDelta))
       color = chalk.green
     } else {
-      emoji = '📉'
       message = getMessage(mode, 'shrink', fileName, Math.abs(linesDelta))
       color = chalk.green
     }
@@ -188,7 +181,7 @@ function formatChangeNotification(
     color = chalk.dim
   }
 
-  return `${timestamp} ${emoji} ${color(message)}`
+  return `${timestamp} ${color(message)}`
 }
 
 /**
@@ -226,8 +219,8 @@ function getMessage(
       largeShrink: `The fog lifts from ${fileName} (-${delta})`,
     },
     zen: {
-      added: `${fileName} joins the flow 🧘`,
-      deleted: `${fileName} returns to simplicity 🍃`,
+      added: `${fileName} joins the flow `,
+      deleted: `${fileName} returns to simplicity `,
       growth: `${fileName} grows naturally (+${delta}). All is balance.`,
       shrink: `${fileName} finds simplicity (-${delta}). Peace.`,
       largeGrowth: `${fileName} expands like a river (+${delta} lines)`,
@@ -321,9 +314,7 @@ export async function startWatch(options: WatchOptions): Promise<void> {
   const graph = await loadGraph(rootDir)
   if (!graph) {
     console.log(
-      chalk.yellow(
-        '\n  ⚠️  No knowledge graph found. Run `specter scan` first to build the graph.\n'
-      )
+      chalk.yellow('\n  No knowledge graph found. Run `specter scan` first to build the graph.\n')
     )
     return
   }
@@ -370,7 +361,7 @@ export async function startWatch(options: WatchOptions): Promise<void> {
   console.log()
   const g = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
   console.log(g('  ╔═══════════════════════════════════════════╗'))
-  console.log(g('  ║') + chalk.bold.white('          👻 SPECTER WATCHING...           ') + g('║'))
+  console.log(g('  ║') + chalk.bold.white('          SPECTER WATCHING...           ') + g('║'))
   console.log(g('  ╚═══════════════════════════════════════════╝'))
   console.log()
   console.log(chalk.dim(`  Monitoring: ${rootDir}`))
@@ -430,9 +421,7 @@ export async function startWatch(options: WatchOptions): Promise<void> {
     console.log('\n')
     const g2 = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
     console.log(g2('  ╔═══════════════════════════════════════════╗'))
-    console.log(
-      g2('  ║') + chalk.bold.white('        👻 SPECTER SESSION SUMMARY         ') + g2('║')
-    )
+    console.log(g2('  ║') + chalk.bold.white('        SPECTER SESSION SUMMARY         ') + g2('║'))
     console.log(g2('  ╚═══════════════════════════════════════════╝'))
     console.log()
     console.log(chalk.cyan(`  Files changed: ${stats.filesChanged}`))
@@ -442,17 +431,17 @@ export async function startWatch(options: WatchOptions): Promise<void> {
     const netLines = stats.linesAdded - stats.linesRemoved
     if (netLines > 100) {
       console.log()
-      console.log(chalk.yellow(`  📈 Your codebase grew by ${netLines} lines this session`))
+      console.log(chalk.yellow(`  Your codebase grew by ${netLines} lines this session`))
       console.log(chalk.dim(`     Remember: less is often more!`))
     } else if (netLines < -50) {
       console.log()
       console.log(
-        chalk.green(`  🎉 You removed ${Math.abs(netLines)} lines! Clean code is happy code!`)
+        chalk.green(`  You removed ${Math.abs(netLines)} lines! Clean code is happy code!`)
       )
     }
 
     console.log()
-    console.log(chalk.dim('  See you next time! 👻\n'))
+    console.log(chalk.dim('  See you next time! \n'))
 
     debouncer.clear()
     watcher.close()

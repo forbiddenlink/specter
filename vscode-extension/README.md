@@ -1,6 +1,6 @@
 # Specter VS Code Extension
 
-Give your codebase a voice - right in VS Code.
+Code health and change risk in VS Code, from your code and git history.
 
 ## Features
 

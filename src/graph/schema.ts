@@ -67,6 +67,8 @@ export const GraphMetadataSchema = z.object({
     .object({
       precision: z.number(),
       predictions: z.number(),
+      coverage: z.number().optional(),
+      commits: z.number().optional(),
       minShared: z.number().optional(),
       minConfidence: z.number().optional(),
     })
@@ -77,6 +79,7 @@ export const CoChangePartnerSchema = z.object({
   file: z.string(),
   shared: z.number(),
   confidence: z.number(),
+  total: z.number().optional(),
 })
 
 export const KnowledgeGraphSchema = z.object({

@@ -8,12 +8,8 @@ import chalk from 'chalk'
 import type { Command } from 'commander'
 import { generateComplexityReport } from '../../analyzers/complexity.js'
 import { ensureGraph } from '../../auto-scan.js'
-import {
-  buildEndpointJson,
-  buildMarkdownSnippet,
-  buildSvgBadge,
-  healthScoreFromComplexity,
-} from '../../badge.js'
+import { buildEndpointJson, buildMarkdownSnippet, buildSvgBadge } from '../../badge.js'
+import { healthScoreFromComplexity } from '../../health-score.js'
 
 export function register(program: Command): void {
   program
@@ -32,7 +28,7 @@ Examples:
     )
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
-      const graph = await ensureGraph(rootDir, {})
+      const graph = await ensureGraph(rootDir, { measured: true })
       if (!graph) return
 
       const report = generateComplexityReport(graph)

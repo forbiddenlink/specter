@@ -3,12 +3,12 @@
  */
 
 import path from 'node:path'
-import chalk from 'chalk'
 import type { Command } from 'commander'
 import { ensureGraph } from '../../auto-scan.js'
 import { showNextSteps } from '../../cli-utils.js'
 import { analyzeCoupling, formatCoupling } from '../../coupling.js'
 import { outputJson } from '../../json-output.js'
+import { printReport } from '../../ui/index.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -27,7 +27,7 @@ Examples:
   $ specter coupling
   $ specter coupling --hidden-only
   $ specter coupling --min-strength 50
-  $ specter coupling --json | jq '.pairs[] | select(.couplingStrength > 70)'
+  $ specter coupling --json | jq '.data.pairs[] | select(.couplingStrength > 70)'
   
 Hidden couplings reveal missing abstractions and architectural issues.
 `
@@ -54,6 +54,7 @@ Hidden couplings reveal missing abstractions and architectural issues.
           hiddenCouplings: result.hiddenCouplings,
           expectedCouplings: result.expectedCouplings,
           suspiciousCouplings: result.suspiciousCouplings,
+          unknownCouplings: result.unknownCouplings,
           recommendations: result.recommendations,
         })
         return
@@ -61,51 +62,7 @@ Hidden couplings reveal missing abstractions and architectural issues.
 
       const output = formatCoupling(result)
 
-      console.log()
-      for (const line of output.split('\n')) {
-        if (line.includes('\u250F') || line.includes('\u2517') || line.includes('\u2503')) {
-          console.log(chalk.bold.cyan(`  ${line}`))
-        } else if (
-          line.startsWith('\uD83D\uDD34 HIDDEN') ||
-          line.startsWith('\uD83D\uDD34 SUSPICIOUS')
-        ) {
-          console.log(chalk.bold.red(`  ${line}`))
-        } else if (line.startsWith('\uD83D\uDFE1 HIDDEN')) {
-          console.log(chalk.bold.yellow(`  ${line}`))
-        } else if (line.startsWith('\uD83D\uDFE2 EXPECTED')) {
-          console.log(chalk.bold.green(`  ${line}`))
-        } else if (line.includes('\uD83D\uDD34')) {
-          console.log(chalk.red(`  ${line}`))
-        } else if (line.includes('\uD83D\uDFE1')) {
-          console.log(chalk.yellow(`  ${line}`))
-        } else if (line.includes('\uD83D\uDFE2')) {
-          console.log(chalk.green(`  ${line}`))
-        } else if (line.includes('\u26A0\uFE0F') || line.includes('No direct import')) {
-          console.log(chalk.bold.yellow(`  ${line}`))
-        } else if (line.startsWith('   \u2192')) {
-          console.log(chalk.italic.cyan(`  ${line}`))
-        } else if (line.startsWith('   \u2194')) {
-          console.log(chalk.magenta(`  ${line}`))
-        } else if (
-          line.startsWith('RECOMMENDATIONS') ||
-          line.startsWith('\uD83D\uDD34 HIDDEN COUPLINGS')
-        ) {
-          console.log(chalk.bold.white(`  ${line}`))
-        } else if (line.startsWith('\u2500')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else if (line.startsWith('Found') || line.startsWith('  \uD83D')) {
-          console.log(chalk.white(`  ${line}`))
-        } else if (line.startsWith('  \u2022')) {
-          console.log(chalk.cyan(`  ${line}`))
-        } else if (line.includes('correlation') || line.includes('Changed together')) {
-          console.log(chalk.dim.cyan(`  ${line}`))
-        } else if (line.includes('... and')) {
-          console.log(chalk.dim(`  ${line}`))
-        } else {
-          console.log(chalk.white(`  ${line}`))
-        }
-      }
-      console.log()
+      printReport(output)
 
       // Show next steps suggestions
       if (!options.json) {

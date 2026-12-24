@@ -19,9 +19,9 @@ import { setGlobalOptions, suggestCommand } from './cli-utils.js'
 import { registerAllCommands } from './commands/index.js'
 // Import first-run experience
 import { runFirstTimeExperience } from './first-run.js'
-
 // Initialize telemetry
 import { initTelemetry } from './lib/telemetry.js'
+import { stripEmoji } from './ui/index.js'
 
 void initTelemetry()
 
@@ -33,6 +33,23 @@ const VERSION: string = (
 ).version
 
 const program = new Command()
+
+// --no-emoji and NO_COLOR (https://no-color.org) both ask for plain text
+if (process.argv.includes('--no-emoji') || process.env['NO_COLOR']) {
+  const write = console.log.bind(console)
+  console.log = (...args: unknown[]) =>
+    write(...args.map((arg) => (typeof arg === 'string' ? stripEmoji(arg) : arg)))
+}
+
+function reportUnknownCommand(name: string): never {
+  const names = program.commands.map((cmd) => cmd.name())
+  const suggestion = suggestCommand(name, names)
+  console.error(chalk.red(`Unknown command: ${name}`))
+  console.error(
+    suggestion ? `Did you mean: specter ${suggestion}` : 'Run specter --help to see every command.'
+  )
+  process.exit(1)
+}
 
 // Global accessibility flag - can also be set via environment variable
 export const isAccessibleMode = process.env['SPECTER_ACCESSIBLE'] === 'true'
@@ -85,8 +102,12 @@ program
   .version(VERSION)
   .showSuggestionAfterError(true)
   .showHelpAfterError('(add --help for additional information)')
+  .allowExcessArguments()
   .action(async () => {
     // Default action when no subcommand is given
+    const unknown = program.args[0]
+    if (unknown) reportUnknownCommand(unknown)
+
     const rootDir = process.cwd()
     const didFirstRun = await runFirstTimeExperience(rootDir)
     if (!didFirstRun) {
@@ -105,7 +126,7 @@ program.parse = (argv?: readonly string[], parseOptions?: ParseOptions): Command
   // Update global options for use by all commands
   setGlobalOptions({
     quiet: opts['quiet'] || false,
-    noEmoji: opts['noEmoji'] || false,
+    noEmoji: opts['emoji'] === false,
     accessible: opts['accessible'] || isAccessibleMode,
   })
 
@@ -114,27 +135,5 @@ program.parse = (argv?: readonly string[], parseOptions?: ParseOptions): Command
 
 // Register all modular commands
 registerAllCommands(program)
-
-// Custom error handler for better suggestions on unknown commands
-program.on('command:*', (operands: string[]) => {
-  const unknownCmd = operands[0] ?? 'unknown'
-
-  // Get all available commands
-  const commands = program.commands.map((cmd) => cmd.name()).filter(Boolean)
-
-  // Try to find a similar command
-  const suggestion = suggestCommand(unknownCmd, commands)
-
-  console.error(chalk.red(`❌ Unknown command: ${unknownCmd}`))
-
-  if (suggestion) {
-    console.error(chalk.yellow(`💡 Did you mean: ${suggestion}?`))
-    console.error(chalk.dim(`   Run: specter ${suggestion} --help`))
-  } else {
-    console.error(chalk.yellow(`💡 Available commands: ${commands.join(', ')}`))
-  }
-
-  process.exit(1)
-})
 
 program.parse()

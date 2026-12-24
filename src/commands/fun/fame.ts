@@ -5,9 +5,11 @@
 import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
+import { reportUnmeasured } from '../../auto-scan.js'
 import { FAMOUS_REPOS, findClosestMatch, formatFamousComparison } from '../../famous-repos.js'
 import { getGraphStats } from '../../graph/builder.js'
 import { loadGraph } from '../../graph/persistence.js'
+import { healthScoreFromComplexity } from '../../health-score.js'
 import { outputJson, outputJsonError } from '../../json-output.js'
 import { createSpinner } from '../types.js'
 
@@ -30,6 +32,7 @@ export function register(program: Command): void {
         console.log(chalk.yellow('No graph found. Run `specter scan` first.'))
         return
       }
+      if (reportUnmeasured(graph)) return
 
       const spinner = options.json
         ? null
@@ -37,7 +40,7 @@ export function register(program: Command): void {
       spinner?.start()
 
       const stats = getGraphStats(graph)
-      const healthScore = Math.max(0, 100 - stats.avgComplexity * 5)
+      const healthScore = healthScoreFromComplexity(stats.avgComplexity)
 
       const matchedRepo = findClosestMatch(healthScore, stats.avgComplexity, stats.fileCount)
 

@@ -8,6 +8,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { getConfig } from '../config/index.js'
 import { getSpecterDir } from '../graph/persistence.js'
+import { GRAPH_VERSION } from '../graph/types.js'
+import { healthScoreFromComplexity } from '../health-score.js'
 import type { HealthSnapshot } from './types.js'
 
 const HISTORY_DIR = 'history'
@@ -71,7 +73,8 @@ export async function saveSnapshot(rootDir: string, snapshot: HealthSnapshot): P
 }
 
 /**
- * Load all snapshots
+ * Load all snapshots this version can compare. Files saved by a version that measured
+ * complexity differently stay on disk but are left out, so a trend never mixes the two.
  */
 export async function loadSnapshots(rootDir: string): Promise<HealthSnapshot[]> {
   const historyDir = getHistoryDir(rootDir)
@@ -86,6 +89,9 @@ export async function loadSnapshots(rootDir: string): Promise<HealthSnapshot[]> 
       try {
         const content = await fs.readFile(path.join(historyDir, file), 'utf-8')
         const snapshot = JSON.parse(content) as HealthSnapshot
+        if (snapshot.measuredWith !== GRAPH_VERSION) continue
+        // Older versions stored a different score. Recompute so trends compare like with like.
+        snapshot.metrics.healthScore = healthScoreFromComplexity(snapshot.metrics.avgComplexity)
         snapshots.push(snapshot)
       } catch {
         // Skip invalid files

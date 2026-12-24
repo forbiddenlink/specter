@@ -2,7 +2,7 @@
   "name": "@purplegumdropz/specter",
   "version": "1.3.1",
   "mcpName": "io.github.forbiddenlink/specter",
-  "description": "Code-intelligence CLI and MCP server. Builds a knowledge graph of your codebase and surfaces complexity, risk, and ownership.",
+  "description": "Change-risk briefs for coding agents and developers. Reads git history to show which files usually change together, and measures how often it was right.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -20,7 +20,7 @@
     ".claude-plugin/"
   ],
   "scripts": {
-    "build": "tsc && cp -r src/dashboard/static dist/dashboard/",
+    "build": "tsc && rm -rf dist/dashboard/static && cp -r src/dashboard/static dist/dashboard/",
     "dev": "tsc --watch",
     "start": "node dist/index.js",
     "scan": "node dist/cli.js scan",
@@ -39,6 +39,9 @@
     "test:watch": "vitest"
   },
   "keywords": [
+    "claude-code",
+    "change-risk",
+    "co-change",
     "copilot",
     "mcp",
     "codebase",

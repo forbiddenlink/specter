@@ -6,8 +6,9 @@
  */
 
 import { z } from 'zod'
-import { getComplexityEmoji } from '../analyzers/complexity.js'
+import { hasMeasuredCode } from '../graph/languages.js'
 import type { CodebaseStats, FileNode, KnowledgeGraph } from '../graph/types.js'
+import { healthScoreFromComplexity } from '../health-score.js'
 import { formatSummary } from '../personality/formatter.js'
 import type { PersonalityMode } from '../personality/types.js'
 
@@ -137,13 +138,16 @@ export function execute(
   const behavioralInsights = analyzeBehavior(graph)
 
   // Generate summary and personality
-  const summary = generateSummary(stats, graph.metadata.languages, topDirectories)
+  const measured = hasMeasuredCode(graph)
+  const summary = generateSummary(stats, measured, graph.metadata.languages, topDirectories)
   const personalityMode = input?.personality || 'default'
 
   // Use formatSummary for non-default personality modes
   let personalityText: string
-  if (personalityMode !== 'default') {
-    const healthScore = Math.max(0, 100 - stats.avgComplexity * 5)
+  if (!measured) {
+    personalityText = `I know the git history of ${stats.files} files, but not their complexity.`
+  } else if (personalityMode !== 'default') {
+    const healthScore = healthScoreFromComplexity(stats.avgComplexity)
     personalityText = formatSummary(
       {
         stats: {
@@ -282,6 +286,7 @@ function analyzeBehavior(graph: KnowledgeGraph): BehavioralInsights {
 
 function generateSummary(
   stats: CodebaseStats,
+  measured: boolean,
   languages: Record<string, number>,
   topDirectories: Array<{ path: string; fileCount: number; lineCount: number }>
 ): string {
@@ -300,18 +305,24 @@ function generateSummary(
     .join(', ')
   parts.push(`Languages: ${langList}`)
 
-  // Structure summary
-  parts.push(`\n## Structure`)
-  parts.push(`- ${stats.functions} functions/methods`)
-  parts.push(`- ${stats.classes} classes`)
-  if (stats.interfaces > 0) parts.push(`- ${stats.interfaces} interfaces`)
-  if (stats.types > 0) parts.push(`- ${stats.types} type aliases`)
+  if (measured) {
+    // Structure summary
+    parts.push(`\n## Structure`)
+    parts.push(`- ${stats.functions} functions/methods`)
+    parts.push(`- ${stats.classes} classes`)
+    if (stats.interfaces > 0) parts.push(`- ${stats.interfaces} interfaces`)
+    if (stats.types > 0) parts.push(`- ${stats.types} type aliases`)
 
-  // Complexity summary
-  parts.push(`\n## Complexity`)
-  parts.push(`- Average: ${getComplexityEmoji(stats.avgComplexity)} ${stats.avgComplexity}`)
-  parts.push(`- Maximum: ${getComplexityEmoji(stats.maxComplexity)} ${stats.maxComplexity}`)
-  parts.push(`- Hotspots (complexity > 10): ${stats.hotspotCount}`)
+    // Complexity summary
+    parts.push(`\n## Complexity`)
+    parts.push(`- Average: ${stats.avgComplexity}`)
+    parts.push(`- Maximum: ${stats.maxComplexity}`)
+    parts.push(`- Hotspots (complexity > 10): ${stats.hotspotCount}`)
+  } else {
+    parts.push(
+      '\nComplexity and symbols are not measured: I read them in TypeScript and JavaScript only.'
+    )
+  }
 
   // Directory breakdown
   if (topDirectories.length > 0) {
@@ -325,7 +336,7 @@ function generateSummary(
 
   // Health indicators
   if (stats.deadCodeCount > 0) {
-    parts.push(`\n⚠️ Found ${stats.deadCodeCount} potentially unused exports.`)
+    parts.push(`\nFound ${stats.deadCodeCount} potentially unused exports.`)
   }
 
   return parts.join('\n')
@@ -382,10 +393,10 @@ function generatePersonality(
   if (behavior.knowledgeRisk === 'high') {
     if (behavior.primaryContributor) {
       parts.push(
-        `⚠️ Heads up: ${behavior.primaryContributor} has written most of my code. If they leave, that knowledge could be lost.`
+        `Heads up: ${behavior.primaryContributor} has written most of my code. If they leave, that knowledge could be lost.`
       )
     } else {
-      parts.push(`⚠️ I'm a solo project — all the knowledge lives in one head.`)
+      parts.push(`I'm a solo project — all the knowledge lives in one head.`)
     }
   } else if (behavior.knowledgeRisk === 'medium') {
     parts.push(

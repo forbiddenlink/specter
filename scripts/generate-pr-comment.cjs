@@ -13,7 +13,7 @@ const _path = require('node:path')
 // Parse command line arguments
 function parseArgs() {
   const args = {
-    healthScore: 0,
+    healthScore: null,
     riskLevel: 'low',
     reviewMinutes: 5,
     precommitFile: null,
@@ -27,7 +27,7 @@ function parseArgs() {
 
     switch (arg) {
       case '--health-score':
-        args.healthScore = parseInt(next, 10) || 0
+        args.healthScore = /^\d+$/.test(next) ? Number(next) : null
         i++
         break
       case '--risk-level':
@@ -245,7 +245,10 @@ function generateComment(args) {
   const { recommendations, warnings } = parsePredictOutput(predictContent)
   const changedFiles = getChangedFilesCount(predictContent)
 
-  const healthEmoji = getHealthEmoji(args.healthScore)
+  const health =
+    args.healthScore === null
+      ? 'Not measured'
+      : `${args.healthScore}/100 ${getHealthEmoji(args.healthScore)}`
   const riskEmoji = getRiskEmoji(args.riskLevel)
 
   const lines = []
@@ -261,7 +264,7 @@ function generateComment(args) {
   // Summary table
   lines.push('| Metric | Value |')
   lines.push('|--------|-------|')
-  lines.push(`| Health Score | ${args.healthScore}/100 ${healthEmoji} |`)
+  lines.push(`| Health Score | ${health} |`)
   lines.push(
     `| PR Risk | ${escapeMarkdown(args.riskLevel.charAt(0).toUpperCase() + args.riskLevel.slice(1))} ${riskEmoji} |`
   )

@@ -723,7 +723,7 @@ describe('Risk Scorer', () => {
       expect(score.recommendations.some((r) => r.toLowerCase().includes('test'))).toBe(true)
     })
 
-    it('should provide positive feedback for safe changes', async () => {
+    it('says nothing stands out, without calling a small change safe', async () => {
       vi.mocked(diffAnalyzer.getStagedChanges).mockResolvedValue(
         createDiffFiles([
           { filePath: 'src/test.ts', additions: 5, deletions: 2 },
@@ -734,12 +734,12 @@ describe('Risk Scorer', () => {
       const graph = createMockGraph()
       const score = await calculateRiskScore('/test', graph)
 
-      expect(score.recommendations.some((r) => r.includes('safe') || r.includes('Nice'))).toBe(true)
+      expect(score.recommendations).toEqual(['Nothing stands out in what Specter measures'])
     })
   })
 
   describe('Summary Generation', () => {
-    it('should generate first-person summary for low risk', async () => {
+    it('gives the level without calling the change safe', async () => {
       vi.mocked(diffAnalyzer.getStagedChanges).mockResolvedValue(
         createDiffFiles([{ filePath: 'test.ts', additions: 5, deletions: 2 }])
       )
@@ -747,7 +747,7 @@ describe('Risk Scorer', () => {
       const graph = createMockGraph()
       const score = await calculateRiskScore('/test', graph)
 
-      expect(score.summary).toContain('safe')
+      expect(score.summary).not.toContain('safe')
       expect(score.summary).toContain('Low risk')
     })
 
@@ -876,6 +876,20 @@ describe('Risk Scorer', () => {
 
       expect(score.overall).toBeGreaterThanOrEqual(0)
       expect(score.overall).toBeLessThanOrEqual(100)
+    })
+
+    it('does not call an unparsed language safe, or count what it cannot read as zero', async () => {
+      vi.mocked(diffAnalyzer.getStagedChanges).mockResolvedValue(
+        createDiffFiles([{ filePath: 'app/client.py', additions: 900, deletions: 600 }])
+      )
+      const score = await calculateRiskScore('/test', createMockGraph())
+
+      expect(score.factors.dependentImpact.measured).toBe(false)
+      expect(score.factors.testCoverage.details).toContain('Not measured')
+      // Files 10, lines 100, ownership 0 over the measured weights 0.15 + 0.15 + 0.1
+      expect(score.overall).toBe(41)
+      expect(score.summary).toContain('not measured in this language')
+      expect(score.recommendations.join(' ')).not.toMatch(/safe/i)
     })
   })
 })

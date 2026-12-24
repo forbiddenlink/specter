@@ -337,6 +337,68 @@ export function highComplexity(items: string[]): number {
       expect(high!.complexity).toBeGreaterThan(moderate!.complexity!)
     })
 
+    it('measures functions held in variables, class properties and default exports', () => {
+      const sourceFile = createTestFile(
+        'arrows.tsx',
+        `
+export const pick = (a: number) => (a > 1 ? 'x' : 'y')
+const local = function (a: number) { if (a) { return 1 } return 2 }
+export const Card = React.memo((props: { on: boolean }) => (props.on ? 1 : 2))
+export const LIMIT = 5
+const plain = [1].map((n) => (n ? 1 : 2))
+export class Box { open = (a: boolean) => { if (a) { return 1 } return 2 } }
+export default () => (LIMIT ? 1 : 2)
+      `.trim()
+      )
+
+      const { symbolNodes, fileNode } = analyzeSourceFile(sourceFile, tempDir)
+      const measured = symbolNodes.map((n) => [n.name, n.type, n.complexity, n.exported])
+
+      expect(measured).toEqual([
+        ['Box', 'class', 1, true],
+        ['Box.open', 'function', 2, true],
+        ['pick', 'function', 2, true],
+        ['local', 'function', 2, false],
+        ['Card', 'function', 2, true],
+        ['LIMIT', 'variable', undefined, true],
+        ['default', 'function', 2, true],
+      ])
+      expect(fileNode.complexity).toBe(11)
+    })
+
+    it('measures functions held in an object, once each', () => {
+      const sourceFile = createTestFile(
+        'objects.ts',
+        `
+export const action = register({
+  name: 'x',
+  perform: (a: boolean) => { const inner = { run: () => (a ? 1 : 2) }; return a ? inner : 0 },
+  check(a: number) { if (a) { return 1 } return 2 },
+})
+const later = debounce((a: boolean) => ({ add: () => (a ? 1 : 2) }))
+      `.trim()
+      )
+
+      const { symbolNodes, fileNode } = analyzeSourceFile(sourceFile, tempDir)
+
+      expect(symbolNodes.map((n) => [n.name, n.complexity])).toEqual([
+        ['action.perform', 3],
+        ['action.check', 2],
+        ['action', undefined],
+        ['later', 2],
+      ])
+      expect(fileNode.complexity).toBe(7)
+    })
+
+    it('counts each logical operator once, and none inside strings', () => {
+      const sourceFile = createTestFile(
+        'logic.ts',
+        "export function f(a: boolean, b: boolean) { let r; r = 'x' + (a && b); return r === '&&' }"
+      )
+      const { symbolNodes } = analyzeSourceFile(sourceFile, tempDir)
+      expect(symbolNodes[0]?.complexity).toBe(2)
+    })
+
     it('should aggregate file complexity', () => {
       const sourceFile = createTestFile(
         'aggregate.ts',

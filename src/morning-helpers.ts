@@ -3,13 +3,13 @@
  */
 
 import type { SimpleGit } from 'simple-git'
+import { isSourceFile } from './graph/languages.js'
 import type { GraphNode } from './graph/types.js'
 import type { MorningBriefing } from './morning.js'
 
 // Health score thresholds
 const HEALTH_EXCELLENT = 70
 const HEALTH_MODERATE = 40
-const COMPLEXITY_MULTIPLIER = 2
 const HIGH_COMPLEXITY_THRESHOLD = 20
 
 // Activity thresholds
@@ -85,7 +85,7 @@ export async function analyzeHotFiles(git: SimpleGit): Promise<MorningBriefing['
           commit.hash,
         ])
         for (const file of diff.trim().split('\n').filter(Boolean)) {
-          if (file.match(/\.(ts|tsx|js|jsx)$/)) {
+          if (isSourceFile(file)) {
             fileChanges.set(file, (fileChanges.get(file) || 0) + 1)
           }
         }
@@ -111,22 +111,17 @@ export async function analyzeHotFiles(git: SimpleGit): Promise<MorningBriefing['
 }
 
 /**
- * Calculate health score from graph nodes
+ * Put the health score into words and collect the functions behind it
  */
-export function calculateHealthScore(nodes: GraphNode[]): {
+export function summarizeHealth(
+  nodes: GraphNode[],
+  score: number
+): {
   score: number
   trend: 'improving' | 'stable' | 'declining'
   summary: string
   highComplexityNodes: GraphNode[]
 } {
-  const complexities = nodes
-    .filter((n) => n.complexity !== undefined)
-    .map((n) => n.complexity as number)
-
-  const avgComplexity =
-    complexities.length > 0 ? complexities.reduce((a, b) => a + b, 0) / complexities.length : 0
-
-  const score = Math.max(0, Math.min(100, 100 - avgComplexity * COMPLEXITY_MULTIPLIER))
   const trend: 'improving' | 'stable' | 'declining' = 'stable'
 
   let summary: string
@@ -138,9 +133,11 @@ export function calculateHealthScore(nodes: GraphNode[]): {
     summary = 'Health needs attention. Consider addressing complexity.'
   }
 
-  const highComplexityNodes = nodes.filter((n) => (n.complexity || 0) > HIGH_COMPLEXITY_THRESHOLD)
+  const highComplexityNodes = nodes.filter(
+    (n) => n.type !== 'file' && (n.complexity || 0) > HIGH_COMPLEXITY_THRESHOLD
+  )
 
-  return { score: Math.round(score), trend, summary, highComplexityNodes }
+  return { score, trend, summary, highComplexityNodes }
 }
 
 /**

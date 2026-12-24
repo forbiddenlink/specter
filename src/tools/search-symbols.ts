@@ -150,8 +150,8 @@ function generateSummary(
   if (exactMatches.length > 0) {
     parts.push('\n**Exact matches:**')
     for (const r of exactMatches) {
-      const exportBadge = r.exported ? '📤' : ''
-      parts.push(`- ${exportBadge} \`${r.name}\` (${r.type}) — ${r.filePath}:${r.lineStart}`)
+      const exportBadge = r.exported ? ', exported' : ''
+      parts.push(`- \`${r.name}\` (${r.type}${exportBadge}) — ${r.filePath}:${r.lineStart}`)
     }
   }
 
@@ -160,8 +160,8 @@ function generateSummary(
   if (otherMatches.length > 0) {
     parts.push('\n**Other matches:**')
     for (const r of otherMatches.slice(0, 10)) {
-      const exportBadge = r.exported ? '📤' : ''
-      parts.push(`- ${exportBadge} \`${r.name}\` (${r.type}) — ${r.filePath}:${r.lineStart}`)
+      const exportBadge = r.exported ? ', exported' : ''
+      parts.push(`- \`${r.name}\` (${r.type}${exportBadge}) — ${r.filePath}:${r.lineStart}`)
     }
   }
 

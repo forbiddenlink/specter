@@ -4,6 +4,7 @@
  * Calculates risk scores for changes based on multiple factors.
  */
 
+import { isParsed, isUnparsedSource } from '../graph/languages.js'
 import type { GraphNode, KnowledgeGraph } from '../graph/types.js'
 import {
   analyzeDiffSize,
@@ -142,7 +143,7 @@ function calculateComplexityRisk(files: DiffFile[], graph: KnowledgeGraph): Risk
     if (fileNode) {
       // Get complexity of functions in this file
       for (const node of Object.values(graph.nodes)) {
-        if (node.filePath === fileNode.filePath && node.complexity) {
+        if (node.type !== 'file' && node.filePath === fileNode.filePath && node.complexity) {
           totalComplexity += node.complexity
           if (node.complexity > maxComplexity) {
             maxComplexity = node.complexity
@@ -387,7 +388,7 @@ function calculateTestCoverageRisk(files: DiffFile[]): RiskFactor {
 /**
  * Generate recommendations based on risk factors
  */
-function generateRecommendations(factors: RiskScore['factors'], _files: DiffFile[]): string[] {
+function generateRecommendations(factors: RiskScore['factors'], unmeasured: boolean): string[] {
   const recs: string[] = []
 
   if (factors.filesChanged.score >= 60) {
@@ -414,9 +415,10 @@ function generateRecommendations(factors: RiskScore['factors'], _files: DiffFile
     recs.push('Consider adding or updating tests for changed files')
   }
 
-  // Add positive feedback if risk is low
-  if (recs.length === 0) {
-    recs.push('This looks like a safe, focused change. Nice work!')
+  if (unmeasured) {
+    recs.push('Check callers and tests yourself: they are not read in this language')
+  } else if (recs.length === 0) {
+    recs.push('Nothing stands out in what Specter measures')
   }
 
   return recs
@@ -428,12 +430,17 @@ function generateRecommendations(factors: RiskScore['factors'], _files: DiffFile
 function generateSummary(
   overall: number,
   level: RiskScore['level'],
-  factors: RiskScore['factors']
+  factors: RiskScore['factors'],
+  unmeasured: boolean
 ): string {
   const parts: string[] = []
 
-  if (level === 'low') {
-    parts.push(`This change looks safe to me. Low risk (${overall}/100).`)
+  if (unmeasured) {
+    parts.push(
+      `${overall}/100 from size and ownership only. Complexity, dependents and tests are not measured in this language.`
+    )
+  } else if (level === 'low') {
+    parts.push(`Low risk (${overall}/100).`)
   } else if (level === 'medium') {
     parts.push(`This change is moderate risk (${overall}/100). I'd appreciate a careful review.`)
   } else if (level === 'high') {
@@ -522,18 +529,36 @@ export async function calculateRiskScore(
     testCoverage: calculateTestCoverageRisk(files),
   }
 
-  // Calculate weighted overall score
-  const overall = Math.round(Object.values(factors).reduce((sum, f) => sum + f.score * f.weight, 0))
+  // Imports, complexity and tests are only read in TypeScript and JavaScript. A change
+  // without any must not score zero on them and pass for safe.
+  const unmeasured =
+    files.some((f) => isUnparsedSource(f.filePath)) && !files.some((f) => isParsed(f.filePath))
+  if (unmeasured) {
+    for (const key of ['complexityTouched', 'dependentImpact', 'testCoverage'] as const) {
+      factors[key] = {
+        ...factors[key],
+        score: 0,
+        measured: false,
+        details: 'Not measured: read in TypeScript and JavaScript only',
+        items: [],
+      }
+    }
+  }
+
+  // Weighted average of the factors that were measured
+  const measured = Object.values(factors).filter((f) => f.measured !== false)
+  const totalWeight = measured.reduce((sum, f) => sum + f.weight, 0)
+  const overall = Math.round(measured.reduce((sum, f) => sum + f.score * f.weight, 0) / totalWeight)
 
   // Determine level
   const level: RiskScore['level'] =
     overall <= 25 ? 'low' : overall <= 50 ? 'medium' : overall <= 75 ? 'high' : 'critical'
 
   // Generate recommendations
-  const recommendations = generateRecommendations(factors, files)
+  const recommendations = generateRecommendations(factors, unmeasured)
 
   // Generate first-person summary
-  const summary = generateSummary(overall, level, factors)
+  const summary = generateSummary(overall, level, factors, unmeasured)
 
   return { overall, level, factors, recommendations, summary }
 }

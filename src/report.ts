@@ -12,8 +12,10 @@ import { type CyclesResult, detectCycles } from './cycles.js'
 import { type DriftResult, detectDrift } from './drift.js'
 import { getGraphStats } from './graph/builder.js'
 import type { KnowledgeGraph } from './graph/types.js'
+import { healthScoreFromComplexity } from './health-score.js'
 import { analyzeHotspots, type HotspotsResult } from './hotspots.js'
 import { projectTrajectory, type TrajectoryResult } from './trajectory.js'
+import { getGrade } from './ui/colors.js'
 import { analyzeVelocity, type VelocityResult } from './velocity.js'
 import { analyzeZones, type ZoneMap } from './zones.js'
 
@@ -56,7 +58,7 @@ export interface ReportData {
     violationCount: number
   }
   busFactor: {
-    overall: number
+    overall: number | null
     riskLevel: string
     criticalAreas: number
   }
@@ -68,7 +70,6 @@ export interface ReportData {
   hotspots: {
     criticalCount: number
     highCount: number
-    totalDebtHours: number
   }
   velocity: {
     trend: string
@@ -96,7 +97,7 @@ export async function generateReport(
   const complexityReport = generateComplexityReport(graph)
 
   // Calculate health score
-  const healthScore = Math.max(0, 100 - complexityReport.averageComplexity * 5)
+  const healthScore = healthScoreFromComplexity(complexityReport.averageComplexity)
   const healthGrade = getGrade(healthScore)
 
   // Gather all analysis data
@@ -240,7 +241,7 @@ function buildReportDataObject(
       violationCount: analysisData.drift?.violations.length ?? 0,
     },
     busFactor: {
-      overall: analysisData.busFactor?.overallBusFactor ?? 0,
+      overall: analysisData.busFactor?.overallBusFactor ?? null,
       riskLevel: analysisData.busFactor?.riskLevel ?? 'unknown',
       criticalAreas:
         analysisData.busFactor?.risks.filter((r) => r.criticality === 'critical').length ?? 0,
@@ -254,7 +255,6 @@ function buildReportDataObject(
     hotspots: {
       criticalCount: analysisData.hotspots?.summary.criticalCount ?? 0,
       highCount: analysisData.hotspots?.summary.highCount ?? 0,
-      totalDebtHours: analysisData.hotspots?.summary.totalDebtHours ?? 0,
     },
     velocity: {
       trend: analysisData.velocity?.trend ?? 'unknown',
@@ -376,17 +376,6 @@ function buildMarkdownReport(
 }
 
 /**
- * Get letter grade from score
- */
-function getGrade(score: number): string {
-  if (score >= 90) return 'A'
-  if (score >= 80) return 'B'
-  if (score >= 70) return 'C'
-  if (score >= 60) return 'D'
-  return 'F'
-}
-
-/**
  * Get emoji for score
  */
 function getScoreEmoji(score: number): string {
@@ -454,7 +443,7 @@ function buildExecutiveSummary(
 
   if (busFactor) {
     lines.push(
-      `| **Bus Factor** | ${busFactor.overallBusFactor.toFixed(1)} | ${riskEmoji} ${busFactor.riskLevel} |`
+      `| **Bus Factor** | ${busFactor.overallBusFactor?.toFixed(1) ?? 'unknown'} | ${riskEmoji} ${busFactor.riskLevel} |`
     )
   }
 
@@ -612,7 +601,7 @@ function buildTeamDynamicsSection(busFactor: BusFactorResult): string {
     '',
     '### Bus Factor Analysis',
     '',
-    `**Overall Bus Factor:** ${busFactor.overallBusFactor.toFixed(1)}`,
+    `**Overall Bus Factor:** ${busFactor.overallBusFactor?.toFixed(1) ?? 'unknown'}`,
     '',
     `**Risk Level:** ${busFactor.riskLevel.toUpperCase()}`,
     '',
@@ -737,7 +726,6 @@ function buildHotspotsSection(hotspots: HotspotsResult): string {
     '|--------|-------|',
     `| Critical hotspots | ${hotspots.summary.criticalCount} |`,
     `| High-risk hotspots | ${hotspots.summary.highCount} |`,
-    `| Estimated refactoring debt | ~${hotspots.summary.totalDebtHours} hours |`,
     '',
     '### Quadrant Analysis',
     '',
@@ -1060,7 +1048,7 @@ export function formatReportSummary(result: ReportResult): string {
       `    Health Score: ${result.data.health.score}/100 (Grade ${result.data.health.grade})`
     )
     lines.push(
-      `    Bus Factor: ${result.data.busFactor.overall.toFixed(1)} (${result.data.busFactor.riskLevel})`
+      `    Bus Factor: ${result.data.busFactor.overall?.toFixed(1) ?? 'unknown'} (${result.data.busFactor.riskLevel})`
     )
     lines.push(`    Trajectory: ${result.data.trajectory.trend}`)
     lines.push(`    Critical Hotspots: ${result.data.hotspots.criticalCount}`)

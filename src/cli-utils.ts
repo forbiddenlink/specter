@@ -119,18 +119,12 @@ export function accessibleProgressBar(
 export function showNextSteps(suggestions: Array<{ description: string; command: string }>): void {
   if (globalOptions.quiet || suggestions.length === 0) return
 
-  console.log()
-  console.log(chalk.bold("🔮 WHAT'S NEXT?"))
+  const width = Math.max(...suggestions.map((s) => s.command.length))
+  console.log(chalk.bold('  Next'))
   for (const suggestion of suggestions) {
-    console.log(chalk.dim(`  → ${suggestion.description}`))
-    console.log(chalk.cyan(`    ${suggestion.command}`))
-  }
-
-  // Occasionally hint about Copilot CLI integration (don't show every time)
-  if (Math.random() < 0.15) {
-    console.log()
-    console.log(chalk.dim('  💡 Tip: Use with GitHub Copilot CLI:'))
-    console.log(chalk.dim('     gh copilot suggest "what should I do next with specter?"'))
+    console.log(
+      `  ${chalk.cyan(suggestion.command.padEnd(width))}  ${chalk.dim(suggestion.description)}`
+    )
   }
 }
 

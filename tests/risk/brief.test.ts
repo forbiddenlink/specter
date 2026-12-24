@@ -7,7 +7,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { recordGraph } from '../../src/graph/provenance.js'
-import type { GraphEdge, GraphNode, KnowledgeGraph } from '../../src/graph/types.js'
+import {
+  GRAPH_VERSION,
+  type GraphEdge,
+  type GraphNode,
+  type KnowledgeGraph,
+} from '../../src/graph/types.js'
 import { runHook, sessionStore } from '../../src/risk/agent-hook.js'
 import { buildFileBrief, findTestFiles, renderAgentBrief } from '../../src/risk/brief.js'
 
@@ -45,7 +50,7 @@ function graphOf(
   coChange: KnowledgeGraph['coChange']
 ): KnowledgeGraph {
   return {
-    version: '1.0.0',
+    version: GRAPH_VERSION,
     metadata: {
       scannedAt: '2026-10-03T00:00:00Z',
       scanDurationMs: 1,
@@ -108,13 +113,15 @@ describe('renderAgentBrief', () => {
       {
         'src/core.ts': [
           { file: 'src/linked.ts', shared: 9, confidence: 0.9 },
-          { file: 'src/schema.ts', shared: 6, confidence: 0.6 },
+          { file: 'src/schema.ts', shared: 6, total: 10, confidence: 0.6 },
         ],
       }
     )
     const text = renderAgentBrief(buildFileBrief(graph, root, 'src/core.ts')) ?? ''
     expect(text.indexOf('src/schema.ts')).toBeLessThan(text.indexOf('src/linked.ts'))
-    expect(text).toContain('src/schema.ts (60% of its changes, 6 commits, no import link)')
+    expect(text).toContain(
+      'src/schema.ts (60% of its changes, 6 of 10 focused commits, no import link)'
+    )
     expect(text).toContain('Tests: src/core.test.ts')
     expect(text.split('\n').length).toBeLessThanOrEqual(6)
   })
@@ -158,7 +165,7 @@ describe('renderAgentBrief', () => {
       minConfidence: 0.4,
     }
     const text = renderAgentBrief(buildFileBrief(graph, root, 'src/core.ts'))
-    expect(text).toContain('src/schema.ts (40% of its changes, 3 commits')
+    expect(text).toContain('src/schema.ts (40% of its changes, 3 shared commits')
     expect(text).toContain('held 45% of the time')
   })
 
@@ -197,7 +204,7 @@ describe('renderAgentBrief', () => {
 })
 
 describe('runHook', () => {
-  function writeGraph(): void {
+  function writeGraph(version = GRAPH_VERSION): void {
     const importers = ['a', 'b', 'c', 'd', 'e'].map((n) => `src/${n}.ts`)
     const graph = graphOf(
       [...fileNode('src/core.ts', 1), ...importers.flatMap((f) => fileNode(f, 1))],
@@ -205,7 +212,7 @@ describe('runHook', () => {
       {}
     )
     fs.mkdirSync(path.join(root, '.specter'), { recursive: true })
-    const content = JSON.stringify(graph)
+    const content = JSON.stringify({ ...graph, version })
     fs.writeFileSync(path.join(root, '.specter', 'graph.json'), content)
     recordGraph(root, content)
   }
@@ -242,6 +249,13 @@ describe('runHook', () => {
     writeGraph()
     expect(
       runHook({ tool_name: 'Edit', tool_input: { file_path: path.join(os.tmpdir(), 'x.ts') } })
+    ).toBeNull()
+  })
+
+  it('stays silent on a graph from another version of Specter', () => {
+    writeGraph('1.0.0')
+    expect(
+      runHook({ tool_name: 'Edit', cwd: root, tool_input: { file_path: 'src/core.ts' } })
     ).toBeNull()
   })
 

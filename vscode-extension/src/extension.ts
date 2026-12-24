@@ -51,8 +51,8 @@ async function runSpecterCommand(command: string): Promise<string> {
 async function updateStatusBar() {
   try {
     const output = await runSpecterCommand('health --json')
-    const health = JSON.parse(output)
-    const score = health.score ?? health.overall ?? 0
+    const score: unknown = JSON.parse(output).data?.healthScore
+    if (typeof score !== 'number') throw new Error('No health score')
 
     statusBarItem.text = `$(ghost) Health: ${score}`
     statusBarItem.backgroundColor = undefined

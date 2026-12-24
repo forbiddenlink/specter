@@ -4,6 +4,7 @@
  * Analyzes snapshots to identify patterns and trends.
  */
 
+import { getGrade } from '../ui/colors.js'
 import { diffSnapshots, percentChange } from './snapshot.js'
 import type { HealthSnapshot, HealthTrend, TrendAnalysis } from './types.js'
 
@@ -195,7 +196,7 @@ function generateInsights(older: HealthSnapshot, newer: HealthSnapshot): string[
   if (hotspotChange && hotspotChange.change !== 0) {
     if (hotspotChange.change < 0) {
       insights.push(
-        `I cleaned up ${Math.abs(hotspotChange.change)} complexity hotspot${Math.abs(hotspotChange.change) !== 1 ? 's' : ''}!`
+        `I have ${Math.abs(hotspotChange.change)} fewer complexity hotspot${Math.abs(hotspotChange.change) !== 1 ? 's' : ''}.`
       )
     } else {
       insights.push(
@@ -209,7 +210,7 @@ function generateInsights(older: HealthSnapshot, newer: HealthSnapshot): string[
   if (veryHighChange && veryHighChange.change !== 0) {
     if (veryHighChange.change < 0) {
       insights.push(
-        `${Math.abs(veryHighChange.change)} very-high-complexity function${Math.abs(veryHighChange.change) !== 1 ? 's were' : ' was'} refactored.`
+        `I have ${Math.abs(veryHighChange.change)} fewer very-high-complexity function${Math.abs(veryHighChange.change) !== 1 ? 's' : ''}.`
       )
     } else {
       insights.push(
@@ -285,17 +286,6 @@ function generateSummary(
   }
 
   return parts.join(' ')
-}
-
-/**
- * Get letter grade from health score
- */
-function getGrade(score: number): string {
-  if (score >= 90) return 'A'
-  if (score >= 80) return 'B'
-  if (score >= 70) return 'C'
-  if (score >= 60) return 'D'
-  return 'F'
 }
 
 /**

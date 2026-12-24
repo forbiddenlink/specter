@@ -94,7 +94,7 @@ export function register(program: Command): void {
         }
 
         console.log()
-        console.log(chalk.bold.magenta('  🔍 PR Review Complete'))
+        console.log(chalk.bold.magenta('  PR Review Complete'))
         console.log(chalk.dim(`  ${'─'.repeat(50)}`))
         console.log()
         console.log(chalk.white(`  Review ID: ${result.reviewId}`))

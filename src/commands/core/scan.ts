@@ -5,8 +5,6 @@
 import path from 'node:path'
 import chalk from 'chalk'
 import type { Command } from 'commander'
-import gradient from 'gradient-string'
-import { getComplexityEmoji } from '../../analyzers/complexity.js'
 import { showNextSteps } from '../../cli-utils.js'
 import {
   type BuildOptions,
@@ -15,10 +13,11 @@ import {
   updateGraphIncremental,
 } from '../../graph/builder.js'
 import { getChangedFiles } from '../../graph/changes.js'
+import { hasMeasuredCode } from '../../graph/languages.js'
 import { graphExists, isGraphStale, loadTrustedGraph, saveGraph } from '../../graph/persistence.js'
+import { healthScoreFromComplexity } from '../../health-score.js'
 import { outputJson } from '../../json-output.js'
 import { acquireScanLock, releaseScanLock } from '../../scan-lock.js'
-import { timingBadge } from '../../ui/progress.js'
 import { createSpinner } from '../types.js'
 
 export function register(program: Command): void {
@@ -39,24 +38,12 @@ Examples:
   $ specter scan
   $ specter s --force
   $ specter scan --dir ./my-project
-  $ specter s --quiet --json | jq '.stats'`
+  $ specter s --quiet --json | jq '.data'`
     )
     .action(async (options) => {
       const rootDir = path.resolve(options.dir)
       const projectName = path.basename(rootDir)
       const quiet = options.quiet || options.json
-
-      // Cool intro banner
-      if (!quiet) {
-        const g = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
-        console.log()
-        console.log(g('  ╔═══════════════════════════════════════════╗'))
-        console.log(
-          g('  ║') + chalk.bold.white('          👻 SPECTER AWAKENING...          ') + g('║')
-        )
-        console.log(g('  ╚═══════════════════════════════════════════╝'))
-        console.log()
-      }
 
       const spinner = options.json ? null : createSpinner('Initializing...').start()
 
@@ -108,9 +95,9 @@ Examples:
               }
             } else if (spinner) {
               if (phase === 'Building import graph') {
-                spinner.text = '🔗 Mapping my connections...'
+                spinner.text = 'Mapping my connections...'
               } else if (phase === 'Analyzing git history') {
-                spinner.text = '📜 Reading my history...'
+                spinner.text = 'Reading my history...'
               } else if (total > 1) {
                 spinner.text = `${phase}... ${completed}/${total}`
               } else {
@@ -140,14 +127,16 @@ Examples:
 
         // Print summary with personality
         const stats = getGraphStats(result.graph)
-        const healthScore = Math.max(0, 100 - stats.avgComplexity * 5)
+        const healthScore = hasMeasuredCode(result.graph)
+          ? healthScoreFromComplexity(stats.avgComplexity)
+          : null
 
         // JSON output for CI/CD
         if (options.json) {
           outputJson('scan', {
             projectName,
             ...stats,
-            healthScore: Math.round(healthScore),
+            healthScore,
             mode: existing && changedFiles ? 'incremental' : 'full',
             changedFiles: changedFiles?.length,
             errors: result.errors.map((e) => ({ file: e.file, error: e.error })),
@@ -156,56 +145,19 @@ Examples:
         }
 
         if (!quiet) {
-          const sg = gradient(['#9b59b6', '#6c5ce7', '#a29bfe'])
+          const row = (label: string, value: string) => console.log(`  ${label.padEnd(12)}${value}`)
           console.log()
-          console.log(sg('┌─────────────────────────────────────────────┐'))
-          console.log(
-            sg('│') + chalk.cyan(`  👻 I am ${chalk.bold(projectName)}`.padEnd(44)) + sg('│')
+          console.log(`  ${chalk.bold(`I am ${projectName}`)}`)
+          row('Files', String(stats.fileCount))
+          row('Lines', stats.totalLines.toLocaleString())
+          row('Symbols', String(stats.nodeCount - stats.fileCount))
+          row('Links', String(stats.edgeCount))
+          row(
+            'Health',
+            healthScore === null
+              ? 'not measured (TypeScript and JavaScript only)'
+              : `${healthScore}/100`
           )
-          console.log(sg('├─────────────────────────────────────────────┤'))
-          console.log(
-            sg('│') +
-              `  📁 Files:       ${chalk.cyan(String(stats.fileCount).padStart(6))}`.padEnd(50) +
-              sg('│')
-          )
-          console.log(
-            sg('│') +
-              `  📝 Lines:       ${chalk.cyan(stats.totalLines.toLocaleString().padStart(6))}`.padEnd(
-                50
-              ) +
-              sg('│')
-          )
-          console.log(
-            sg('│') +
-              `  🔣 Symbols:     ${chalk.cyan(String(stats.nodeCount - stats.fileCount).padStart(6))}`.padEnd(
-                50
-              ) +
-              sg('│')
-          )
-          console.log(
-            sg('│') +
-              `  🔗 Relations:   ${chalk.cyan(String(stats.edgeCount).padStart(6))}`.padEnd(50) +
-              sg('│')
-          )
-          console.log(sg('├─────────────────────────────────────────────┤'))
-
-          // Complexity personality
-          const mood = healthScore >= 80 ? '😊' : healthScore >= 60 ? '😐' : '😰'
-          console.log(
-            sg('│') +
-              `  ${mood} Health:     ${getComplexityEmoji(stats.avgComplexity)} ${chalk.yellow(Math.round(healthScore))}/100`.padEnd(
-                48
-              ) +
-              sg('│')
-          )
-
-          if (stats.maxComplexity > 15) {
-            console.log(
-              sg('│') + chalk.yellow(`  ⚠️  I have some complex areas...`).padEnd(48) + sg('│')
-            )
-          }
-
-          console.log(sg('└─────────────────────────────────────────────┘'))
 
           // Languages
           console.log()
@@ -213,13 +165,13 @@ Examples:
             .map(([lang, count]) => `${lang}: ${count}`)
             .join(', ')
           console.log(chalk.dim(`  Languages: ${langs}`))
-          console.log(chalk.dim(`  Scanned in ${timingBadge(stats.scanDurationMs)}`))
+          console.log(chalk.dim(`  Scanned in ${(stats.scanDurationMs / 1000).toFixed(1)}s`))
         }
 
         // Show errors/warnings (keep these concise)
         if (result.errors.length > 0) {
           console.log()
-          console.log(chalk.bold.red(`⚠️  ${result.errors.length} files I couldn't understand`))
+          console.log(chalk.bold.red(`  ${result.errors.length} files I couldn't understand`))
           for (const error of result.errors.slice(0, 3)) {
             console.log(chalk.dim(`  ${error.file}`))
           }
@@ -228,32 +180,35 @@ Examples:
           }
         }
 
-        // Final message with personality
-        console.log()
-        console.log(chalk.bold.green('  ✨ I am ready to talk!'))
-        console.log(chalk.dim('  Ask me: @specter Tell me about yourself'))
-        console.log()
-
         // Show next steps suggestions
         if (!quiet) {
           const suggestions = [
             {
-              description: 'See your codebase health report',
-              command: 'specter health',
+              description: 'What to check before you edit a file',
+              command: 'specter brief <file>',
             },
             {
-              description: 'Find the most problematic files',
-              command: 'specter hotspots',
+              description: 'How often those warnings were right here',
+              command: 'specter backtest',
             },
-            {
-              description: 'Ask questions about your code',
-              command: 'specter ask "Tell me about the architecture"',
-            },
+            ...(hasMeasuredCode(result.graph)
+              ? [
+                  {
+                    description: 'See your codebase health report',
+                    command: 'specter health',
+                  },
+                  {
+                    description: 'Find the most problematic files',
+                    command: 'specter hotspots',
+                  },
+                ]
+              : [{ description: 'Find files that change together', command: 'specter coupling' }]),
             {
               description: 'Open interactive dashboard',
               command: 'specter dashboard',
             },
           ]
+          console.log()
           showNextSteps(suggestions)
         }
       } catch (error) {

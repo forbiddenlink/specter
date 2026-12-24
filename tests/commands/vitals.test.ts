@@ -176,7 +176,7 @@ describe('Vitals Command', () => {
       expect(generateComplexityReport).toHaveBeenCalledWith(mockGraph)
       expect(analyzeKnowledgeDistribution).toHaveBeenCalled()
       // Verify dashboard output contains expected sections
-      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('SPECTER VITAL SIGNS'))
+      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('Vital signs'))
     })
 
     it('should output JSON with vitals data when --json flag is set', async () => {
@@ -288,7 +288,6 @@ describe('Vitals Helpers', () => {
     expect(helpers.getComplexityStatus).toBeDefined()
     expect(helpers.getBusFactorStatus).toBeDefined()
     expect(helpers.getDeadExportsStatus).toBeDefined()
-    expect(helpers.getCoverageStatus).toBeDefined()
     expect(helpers.makeBar).toBeDefined()
     expect(helpers.formatHealthIndicator).toBeDefined()
   })
@@ -305,7 +304,7 @@ describe('Vitals Helpers', () => {
     const { getComplexityStatus } = await import('../../src/commands/analysis/vitals-helpers.js')
 
     expect(getComplexityStatus(3).statusText).toBe('healthy')
-    expect(getComplexityStatus(7).statusText).toBe('⚠️  warning')
+    expect(getComplexityStatus(7).statusText).toBe('warning')
     expect(getComplexityStatus(15).statusText).toBe('critical')
   })
 
@@ -313,7 +312,7 @@ describe('Vitals Helpers', () => {
     const { getBusFactorStatus } = await import('../../src/commands/analysis/vitals-helpers.js')
 
     expect(getBusFactorStatus(4).statusText).toBe('healthy')
-    expect(getBusFactorStatus(2.5).statusText).toBe('😰 at risk')
+    expect(getBusFactorStatus(2.5).statusText).toBe('at risk')
     expect(getBusFactorStatus(1).statusText).toBe('critical')
   })
 

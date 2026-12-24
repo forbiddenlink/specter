@@ -186,7 +186,7 @@ export function formatRiskComment(
     if (p.name === 'historian') return `Based on past patterns, this change carries minimal risk.`
     if (p.name === 'mentor')
       return `This is a low-risk change - a good opportunity to learn without consequences.`
-    return `This change looks safe to me. Low risk (${score}/100).`
+    return `Low risk (${score}/100).`
   } else if (level === 'medium') {
     if (p.name === 'cheerleader') return `Some things to watch, but you've got this!`
     if (p.name === 'critic') return `Medium risk. Review before merging.`

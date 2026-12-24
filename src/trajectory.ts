@@ -7,6 +7,7 @@
  */
 
 import type { KnowledgeGraph } from './graph/types.js'
+import { codebaseHealthScore } from './health-score.js'
 import { loadSnapshots } from './history/storage.js'
 import type { HealthSnapshot } from './history/types.js'
 
@@ -307,30 +308,6 @@ function generateRecommendations(
 }
 
 /**
- * Calculate health score using the same formula as snapshot.ts
- */
-function calculateHealthScore(graph: KnowledgeGraph): number {
-  const fileNodes = Object.values(graph.nodes).filter((n) => n.type === 'file')
-  const complexities = fileNodes.map((n) => n.complexity ?? 0).filter((c) => c > 0)
-
-  if (complexities.length === 0) {
-    return 100
-  }
-
-  const avgComplexity = complexities.reduce((a, b) => a + b, 0) / complexities.length
-  const hotspotCount = complexities.filter((c) => c > 15).length
-  const veryHighCount = complexities.filter((c) => c > 20).length
-
-  // Match formula from snapshot.ts
-  let healthScore = 100
-  healthScore -= avgComplexity * 3 // Subtract 3 points per avg complexity
-  healthScore -= hotspotCount * 2 // Subtract 2 points per hotspot
-  healthScore -= veryHighCount * 5 // Penalize very high complexity functions
-
-  return clampHealth(healthScore)
-}
-
-/**
  * Main function to project health trajectory
  */
 export async function projectTrajectory(
@@ -343,9 +320,9 @@ export async function projectTrajectory(
   // otherwise calculate from the graph
   let currentHealth: number
   if (snapshots.length > 0) {
-    currentHealth = snapshots[0]?.metrics.healthScore ?? calculateHealthScore(graph)
+    currentHealth = snapshots[0]?.metrics.healthScore ?? codebaseHealthScore(graph)
   } else {
-    currentHealth = calculateHealthScore(graph)
+    currentHealth = codebaseHealthScore(graph)
   }
 
   // Default result if no history

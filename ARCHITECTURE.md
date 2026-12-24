@@ -4,7 +4,7 @@ Snapshot of `main` at commit a655738. Links are relative to the repo root. This 
 
 ## 1. What it is
 
-Specter (`@purplegumdropz/specter`) is a local code-intelligence tool. It reads a TypeScript/JavaScript codebase and its git history, builds a "knowledge graph", and reports where change is risky: complexity hotspots, files that change together, who owns what ([package.json:2-4](package.json#L2-L4), [README.md:10-11](README.md#L10-L11)). It is used three ways: as a CLI, as an MCP server for AI assistants ([src/index.ts:26-38](src/index.ts#L26-L38)), and as a Claude Code hook that briefs an agent before it edits a file ([src/hook.ts:3-12](src/hook.ts#L3-L12)). Everything runs on the user's machine. AI-written answers are optional and need an API key ([src/ai/claude-client.ts:12-14](src/ai/claude-client.ts#L12-L14)).
+Specter (`@purplegumdropz/specter`) is a local code-intelligence tool. It reads a codebase and its git history, builds a "knowledge graph", and reports where change is risky: complexity hotspots, files that change together, who owns what ([package.json:2-4](package.json#L2-L4), [README.md:10-11](README.md#L10-L11)). It is used three ways: as a CLI, as an MCP server for AI assistants ([src/index.ts:26-38](src/index.ts#L26-L38)), and as a Claude Code hook that briefs an agent before it edits a file ([src/hook.ts:3-12](src/hook.ts#L3-L12)). Imports, symbols and complexity are read in TypeScript and JavaScript; about 20 other languages get file nodes with git history only ([src/graph/languages.ts](src/graph/languages.ts)). Everything runs on the user's machine. AI-written answers are optional and need an API key ([src/ai/claude-client.ts:12-14](src/ai/claude-client.ts#L12-L14)).
 
 ## 2. Stack
 
@@ -178,8 +178,6 @@ There is no database. State is files:
 
 ## 13. Risks and technical debt
 
-- MCP server reports version `1.0.0` while the package is 1.3.0 ([src/index.ts:29](src/index.ts#L29), [package.json:3](package.json#L3)).
-- npm `latest` is older than `main`; brief, backtest and plugin are unpublished ([README.md:78](README.md#L78)).
 - Per-file scan timeout parameter is unused ([src/graph/builder.ts:54-57](src/graph/builder.ts#L54-L57)); `_withTimeout` is also unused in the lines read ([:44](src/graph/builder.ts#L44)).
 - Large flat files: `src/report.ts` 1076 lines, `src/ask.ts` 1074, `src/fix.ts` 924 (from `wc -l`, run on this checkout).
 - CONTRIBUTING says commands are "being refactored", and many feature files still sit at `src/` root ([CONTRIBUTING.md:99](CONTRIBUTING.md#L99), [src/cli.ts:19](src/cli.ts#L19)).
@@ -202,6 +200,6 @@ There is no database. State is files:
 - Read in full or in large part: root docs, `package.json`, `tsconfig.json`, `vitest.config.ts`, `src/cli.ts`, `src/index.ts`, `src/hook.ts`, `src/graph/`, `src/risk/{agent-hook,brief}.ts`, `src/mcp/{core,tools}.ts`, `src/dashboard/{server,api}.ts` (head), `src/ai/claude-client.ts`, `src/lib/telemetry.ts`, `src/config/index.ts` (partial), `.github/workflows/ci.yml`, plugin hook files.
 - Skipped or only listed or grepped: the roughly 80 root `src/*.ts` feature files, `src/commands/*` handlers beyond `scan` and `review`, `src/tools/`, `src/analyzers/` internals, `src/history/`, `src/personality/`, `src/ui/`, `src/dashboard/static/`, `packages/specter-roast/`, `vscode-extension/`, most workflows, all test bodies. Reading them would remove the limits on command behaviour and test coverage.
 - `scorer.ts` and `backtest.ts` were not read beyond exports; how risk scores are weighted is UNKNOWN here.
-- Nothing was run: no build, tests or coverage, so test status and the real command count (74 is from [CLAUDE.md:5](CLAUDE.md#L5)) are unverified.
+- Nothing was run: no build, tests or coverage, so test status and coverage are unverified.
 - Telemetry and GitHub failure behaviour: UNKNOWN until the error handling in those paths is read.
 - Line numbers match commit a655738 and will drift.

@@ -21,8 +21,9 @@ import {
 export type PerformanceLevel = 'elite' | 'high' | 'medium' | 'low'
 
 export interface DoraMetric {
-  value: number
-  level: PerformanceLevel
+  /** null when git has nothing to measure it from */
+  value: number | null
+  level: PerformanceLevel | null
   description: string
 }
 
@@ -31,7 +32,8 @@ export interface DoraMetrics {
   leadTimeForChanges: DoraMetric
   changeFailureRate: DoraMetric
   meanTimeToRecovery: DoraMetric
-  overallLevel: PerformanceLevel
+  /** null when the period has no version tags, which stand in for deploys */
+  overallLevel: PerformanceLevel | null
   period: { start: Date; end: Date }
   rawData: {
     deployCount: number
@@ -159,7 +161,6 @@ function getFailureRateDescription(percentage: number): string {
  * Get human-readable description for MTTR
  */
 function getMTTRDescription(hours: number): string {
-  if (hours === 0) return 'No recoveries needed'
   if (hours < 1) return '< 1 hour'
   if (hours < 24) return `${hours.toFixed(1)} hours`
   const days = hours / 24
@@ -175,13 +176,14 @@ function calculateOverallLevel(metrics: {
   leadTimeForChanges: DoraMetric
   changeFailureRate: DoraMetric
   meanTimeToRecovery: DoraMetric
-}): PerformanceLevel {
-  const levels: PerformanceLevel[] = [
+}): PerformanceLevel | null {
+  const levels = [
     metrics.deploymentFrequency.level,
     metrics.leadTimeForChanges.level,
     metrics.changeFailureRate.level,
     metrics.meanTimeToRecovery.level,
-  ]
+  ].filter((level) => level !== null)
+  if (metrics.deploymentFrequency.level === null || levels.length === 0) return null
 
   const levelScores: Record<PerformanceLevel, number> = {
     elite: 4,
@@ -274,30 +276,45 @@ export async function calculateDora(
       recoveryTimes,
     })
 
+    const measured = (
+      value: number | null,
+      levelOf: (v: number) => PerformanceLevel,
+      describe: (v: number) => string,
+      missing: string
+    ): DoraMetric =>
+      value === null
+        ? { value: null, level: null, description: missing }
+        : {
+            value: Math.round(value * 100) / 100,
+            level: levelOf(value),
+            description: describe(value),
+          }
+
     // Build metrics with levels and descriptions
-    const deploymentFrequency: DoraMetric = {
-      value: Math.round(metrics.deploysPerWeek * 100) / 100,
-      level: getDeployFrequencyLevel(metrics.deploysPerWeek),
-      description: getDeployFrequencyDescription(metrics.deploysPerWeek),
-    }
-
-    const leadTimeForChanges: DoraMetric = {
-      value: Math.round(metrics.avgLeadTime * 10) / 10,
-      level: getLeadTimeLevel(metrics.avgLeadTime),
-      description: getLeadTimeDescription(metrics.avgLeadTime),
-    }
-
-    const changeFailureRate: DoraMetric = {
-      value: Math.round(metrics.failureRate * 10) / 10,
-      level: getFailureRateLevel(metrics.failureRate),
-      description: getFailureRateDescription(metrics.failureRate),
-    }
-
-    const meanTimeToRecovery: DoraMetric = {
-      value: Math.round(metrics.avgMTTR * 10) / 10,
-      level: getMTTRLevel(metrics.avgMTTR),
-      description: getMTTRDescription(metrics.avgMTTR),
-    }
+    const deploymentFrequency = measured(
+      metrics.deploysPerWeek,
+      getDeployFrequencyLevel,
+      getDeployFrequencyDescription,
+      'No version tags in this period'
+    )
+    const leadTimeForChanges = measured(
+      metrics.avgLeadTime,
+      getLeadTimeLevel,
+      getLeadTimeDescription,
+      'Needs version tags'
+    )
+    const changeFailureRate = measured(
+      metrics.failureRate,
+      getFailureRateLevel,
+      getFailureRateDescription,
+      'Needs version tags'
+    )
+    const meanTimeToRecovery = measured(
+      metrics.avgMTTR,
+      getMTTRLevel,
+      getMTTRDescription,
+      'No revert followed by a fix found'
+    )
 
     return {
       deploymentFrequency,
@@ -320,29 +337,13 @@ export async function calculateDora(
       },
     }
   } catch (_error) {
-    // Not a git repo or other error - return defaults
+    const missing: DoraMetric = { value: null, level: null, description: 'No git history' }
     return {
-      deploymentFrequency: {
-        value: 0,
-        level: 'low',
-        description: 'No deployment data available',
-      },
-      leadTimeForChanges: {
-        value: 0,
-        level: 'low',
-        description: 'No commit data available',
-      },
-      changeFailureRate: {
-        value: 0,
-        level: 'elite',
-        description: 'No failures detected',
-      },
-      meanTimeToRecovery: {
-        value: 0,
-        level: 'elite',
-        description: 'No recovery data',
-      },
-      overallLevel: 'low',
+      deploymentFrequency: missing,
+      leadTimeForChanges: missing,
+      changeFailureRate: missing,
+      meanTimeToRecovery: missing,
+      overallLevel: null,
       period: { start: startDate, end: endDate },
       rawData: {
         deployCount: 0,
@@ -356,205 +357,39 @@ export async function calculateDora(
 }
 
 /**
- * Get level emoji
- */
-function getLevelEmoji(level: PerformanceLevel): string {
-  switch (level) {
-    case 'elite':
-      return '\u2B50' // star
-    case 'high':
-      return '\uD83D\uDFE2' // green circle
-    case 'medium':
-      return '\uD83D\uDFE1' // yellow circle
-    case 'low':
-      return '\uD83D\uDD34' // red circle
-  }
-}
-
-/**
- * Get level display text
- */
-function _getLevelText(level: PerformanceLevel): string {
-  switch (level) {
-    case 'elite':
-      return 'ELITE'
-    case 'high':
-      return 'HIGH'
-    case 'medium':
-      return 'MEDIUM'
-    case 'low':
-      return 'LOW'
-  }
-}
-
-/**
- * Get overall level display
- */
-function getOverallDisplay(level: PerformanceLevel): string {
-  switch (level) {
-    case 'elite':
-      return '\u2B50 ELITE PERFORMER'
-    case 'high':
-      return '\uD83D\uDFE2 HIGH PERFORMER'
-    case 'medium':
-      return '\uD83D\uDFE1 MEDIUM PERFORMER'
-    case 'low':
-      return '\uD83D\uDD34 LOW PERFORMER'
-  }
-}
-
-/**
- * Calculate progress to elite level
- */
-function calculateEliteProgress(metrics: DoraMetrics): number {
-  const levels: PerformanceLevel[] = [
-    metrics.deploymentFrequency.level,
-    metrics.leadTimeForChanges.level,
-    metrics.changeFailureRate.level,
-    metrics.meanTimeToRecovery.level,
-  ]
-
-  const levelScores: Record<PerformanceLevel, number> = {
-    elite: 100,
-    high: 75,
-    medium: 50,
-    low: 25,
-  }
-
-  const avgScore = levels.reduce((sum, level) => sum + levelScores[level], 0) / levels.length
-
-  return Math.round(avgScore)
-}
-
-/**
  * Format DORA metrics for display
  */
 export function formatDora(metrics: DoraMetrics): string {
-  const lines: string[] = []
+  const { rawData } = metrics
+  const lines: string[] = ['DORA metrics', '']
 
-  // Header
-  lines.push(`\u250F${'\u2501'.repeat(51)}\u2513`)
-  lines.push('\u2503  \uD83D\uDCCA DORA METRICS                                    \u2503')
-  lines.push(`\u2517${'\u2501'.repeat(51)}\u251B`)
-  lines.push('')
-
-  // Overall performance
-  lines.push(`Overall Performance: ${getOverallDisplay(metrics.overallLevel)}`)
-  lines.push('')
-
-  // Metrics table - column widths
-  const _labelWidth = 23 // Width for metric labels
-  const valueWidth = 18 // Width for value column
-
-  lines.push('                          Your Team        Elite Target')
-  lines.push(`  ${'\u2500'.repeat(53)}`)
-
-  // Helper to truncate/pad values
-  const formatValue = (val: string): string => {
-    if (val.length > valueWidth) {
-      return `${val.slice(0, valueWidth - 1)}\u2026` // ellipsis
-    }
-    return val.padEnd(valueWidth)
-  }
-
-  // Deployment Frequency
-  const dfEmoji = getLevelEmoji(metrics.deploymentFrequency.level)
-  const dfValue =
-    metrics.deploymentFrequency.value >= 1
-      ? `${metrics.deploymentFrequency.value}/week`
-      : `${(metrics.deploymentFrequency.value * 4).toFixed(1)}/month`
-  lines.push(`  ${dfEmoji} Deployment Frequency   ${formatValue(dfValue)}Multiple/day`)
-
-  // Lead Time
-  const ltEmoji = getLevelEmoji(metrics.leadTimeForChanges.level)
-  const ltValue = metrics.leadTimeForChanges.description
-  lines.push(`  ${ltEmoji} Lead Time for Changes  ${formatValue(ltValue)}< 1 hour`)
-
-  // Change Failure Rate
-  const cfrEmoji = getLevelEmoji(metrics.changeFailureRate.level)
-  const cfrValue = `${metrics.changeFailureRate.value}%`
-  lines.push(`  ${cfrEmoji} Change Failure Rate    ${formatValue(cfrValue)}< 5%`)
-
-  // MTTR
-  const mttrEmoji = getLevelEmoji(metrics.meanTimeToRecovery.level)
-  const mttrValue = metrics.meanTimeToRecovery.description
-  lines.push(`  ${mttrEmoji} Mean Time to Recovery  ${formatValue(mttrValue)}< 1 hour`)
-
-  lines.push('')
-
-  // Progress bar to elite
-  const progress = calculateEliteProgress(metrics)
-  const barWidth = 20
-  const filled = Math.round((progress / 100) * barWidth)
-  const empty = barWidth - filled
-  const progressBar = '\u2588'.repeat(filled) + '\u2591'.repeat(empty)
-
-  lines.push(`  [${progressBar}] ${progress}% to Elite`)
-  lines.push('')
-
-  // Period info
-  const fromDate = metrics.period.start.toLocaleDateString()
-  const toDate = metrics.period.end.toLocaleDateString()
-  lines.push('\u2500'.repeat(53))
-  lines.push(`Period: ${fromDate} - ${toDate} (${metrics.rawData.weeksAnalyzed} weeks)`)
-  lines.push('')
-
-  // Raw data summary
-  lines.push('Data Summary:')
-  lines.push(`  Deploys/Tags: ${metrics.rawData.deployCount}`)
-  lines.push(`  Commits: ${metrics.rawData.commitCount}`)
-  lines.push(`  Reverts: ${metrics.rawData.revertCount}`)
-  lines.push(`  Merges: ${metrics.rawData.mergeCount}`)
-  lines.push('')
-
-  // Tips based on weakest area
-  lines.push('Recommendations:')
-
-  const weakAreas: { metric: string; level: PerformanceLevel; tip: string }[] = [
-    {
-      metric: 'Deployment Frequency',
-      level: metrics.deploymentFrequency.level,
-      tip: 'Consider implementing CI/CD automation and smaller batch sizes.',
-    },
-    {
-      metric: 'Lead Time',
-      level: metrics.leadTimeForChanges.level,
-      tip: 'Reduce WIP, improve review processes, and automate testing.',
-    },
-    {
-      metric: 'Change Failure Rate',
-      level: metrics.changeFailureRate.level,
-      tip: 'Add more automated testing and implement feature flags.',
-    },
-    {
-      metric: 'MTTR',
-      level: metrics.meanTimeToRecovery.level,
-      tip: 'Improve monitoring, alerting, and rollback capabilities.',
-    },
-  ]
-
-  // Sort by level (worst first)
-  const levelOrder: Record<PerformanceLevel, number> = {
-    low: 1,
-    medium: 2,
-    high: 3,
-    elite: 4,
-  }
-
-  weakAreas.sort((a, b) => levelOrder[a.level] - levelOrder[b.level])
-
-  // Show tips for non-elite metrics
-  const tipsShown = weakAreas.filter((a) => a.level !== 'elite').slice(0, 2)
-
-  if (tipsShown.length === 0) {
-    lines.push('  \u2728 All metrics at elite level! Keep up the great work.')
+  if (metrics.overallLevel === null) {
+    lines.push(
+      'Not enough data. Specter counts git version tags as deploys, and this period has none.'
+    )
+    lines.push('Tag your releases, or use --since to cover a longer period.')
   } else {
-    for (const area of tipsShown) {
-      lines.push(`  \u2022 ${area.metric}: ${area.tip}`)
+    lines.push(`Overall Performance: ${metrics.overallLevel.toUpperCase()}`)
+    lines.push('')
+    const rows: Array<[string, DoraMetric, string, string]> = [
+      ['Deployment frequency', metrics.deploymentFrequency, '/week', 'several a day'],
+      ['Lead time for changes', metrics.leadTimeForChanges, '', 'under 1 hour'],
+      ['Change failure rate', metrics.changeFailureRate, '%', 'under 5%'],
+      ['Time to recovery', metrics.meanTimeToRecovery, '', 'under 1 hour'],
+    ]
+    for (const [label, metric, unit, target] of rows) {
+      const value = unit && metric.value !== null ? `${metric.value}${unit}` : metric.description
+      const level = metric.level ?? 'no data'
+      lines.push(`  ${label.padEnd(23)}${value.padEnd(36)}${level.padEnd(9)}elite: ${target}`)
     }
+    lines.push('')
+    lines.push('Version tags count as deploys and revert commits count as failures.')
   }
 
   lines.push('')
-
+  lines.push(
+    `${rawData.commitCount} commits, ${rawData.deployCount} tags and ${rawData.revertCount} reverts in ${rawData.weeksAnalyzed} weeks.`
+  )
+  lines.push('')
   return lines.join('\n')
 }
