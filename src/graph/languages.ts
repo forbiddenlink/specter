@@ -117,15 +117,20 @@ export async function findUnparsedFiles(rootDir: string): Promise<string[]> {
   return files.filter(isUnparsedSource).map(path.normalize)
 }
 
+// O_NOFOLLOW makes opening a link fail. Windows does not have it.
+const OPEN_FLAGS = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+
 /** File nodes for unparsed files that exist. Links and very large files are left out. */
 export function createUnparsedNodes(rootDir: string, files: Iterable<string>): FileNode[] {
   const nodes: FileNode[] = []
   for (const filePath of files) {
+    let fd: number | undefined
     try {
-      const full = path.join(rootDir, filePath)
-      const stats = fs.lstatSync(full)
+      // Check and read the same open file, so it cannot be swapped in between
+      fd = fs.openSync(path.join(rootDir, filePath), OPEN_FLAGS)
+      const stats = fs.fstatSync(fd)
       if (!stats.isFile() || stats.size > MAX_BYTES) continue
-      const lineCount = fs.readFileSync(full, 'utf-8').split('\n').length
+      const lineCount = fs.readFileSync(fd, 'utf-8').split('\n').length
       nodes.push({
         id: filePath,
         type: 'file',
@@ -140,7 +145,9 @@ export function createUnparsedNodes(rootDir: string, files: Iterable<string>): F
         exportCount: 0,
       })
     } catch {
-      // Deleted or unreadable: no node
+      // Deleted, unreadable or a link: no node
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd)
     }
   }
   return nodes
